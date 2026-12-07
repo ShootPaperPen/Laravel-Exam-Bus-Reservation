@@ -62,39 +62,39 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    --background: oklch(0.985 0.006 155);
+    --foreground: oklch(0.22 0.025 165);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.22 0.025 165);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.22 0.025 165);
+    --primary: oklch(0.48 0.13 160);
     --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.95 0.025 155);
+    --secondary-foreground: oklch(0.3 0.06 165);
+    --muted: oklch(0.96 0.008 155);
+    --muted-foreground: oklch(0.52 0.025 165);
+    --accent: oklch(0.94 0.035 155);
+    --accent-foreground: oklch(0.3 0.06 165);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.87 0 0);
+    --border: oklch(0.9 0.015 155);
+    --input: oklch(0.9 0.015 155);
+    --ring: oklch(0.68 0.11 160);
     --chart-1: oklch(0.646 0.222 41.116);
     --chart-2: oklch(0.6 0.118 184.704);
     --chart-3: oklch(0.398 0.07 227.392);
     --chart-4: oklch(0.828 0.189 84.429);
     --chart-5: oklch(0.769 0.188 70.08);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.87 0 0);
+    --sidebar: oklch(0.19 0.045 168);
+    --sidebar-foreground: oklch(0.94 0.012 155);
+    --sidebar-primary: oklch(0.72 0.14 155);
+    --sidebar-primary-foreground: oklch(0.19 0.045 168);
+    --sidebar-accent: oklch(0.27 0.05 168);
+    --sidebar-accent-foreground: oklch(0.98 0 0);
+    --sidebar-border: oklch(0.29 0.04 168);
+    --sidebar-ring: oklch(0.68 0.11 160);
 }
 
 .dark {
@@ -122,14 +122,14 @@
     --chart-3: oklch(0.769 0.188 70.08);
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.985 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: oklch(0.439 0 0);
+    --sidebar: oklch(0.19 0.045 168);
+    --sidebar-foreground: oklch(0.94 0.012 155);
+    --sidebar-primary: oklch(0.72 0.14 155);
+    --sidebar-primary-foreground: oklch(0.19 0.045 168);
+    --sidebar-accent: oklch(0.27 0.05 168);
+    --sidebar-accent-foreground: oklch(0.98 0 0);
+    --sidebar-border: oklch(0.29 0.04 168);
+    --sidebar-ring: oklch(0.68 0.11 160);
 }
 
 @layer base {
@@ -140,4 +140,49 @@
     body {
         @apply bg-background text-foreground;
     }
+}
+
+.auth-landscape {
+    background:
+        radial-gradient(
+            ellipse at 75% 22%,
+            rgb(183 221 192 / 28%),
+            transparent 30%
+        ),
+        linear-gradient(160deg, #173b35 0%, #0c2827 48%, #071a1d 100%);
+}
+
+.auth-landscape::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 45%;
+    background: linear-gradient(0deg, rgb(5 26 25 / 70%), transparent);
+    content: '';
+}
+
+.auth-form-panel,
+.admin-page {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.22 0.025 165);
+    --primary: oklch(0.48 0.13 160);
+    --primary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.96 0.008 155);
+    --muted-foreground: oklch(0.52 0.025 165);
+    --border: oklch(0.9 0.015 155);
+    --input: oklch(0.9 0.015 155);
+    --ring: oklch(0.68 0.11 160);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    color: #1d312c;
+}
+
+.admin-page {
+    background: #f7f9f7;
 }

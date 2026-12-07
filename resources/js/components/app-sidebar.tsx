@@ -1,10 +1,17 @@
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid } from 'lucide-react';
+import {
+    BookOpen,
+    BusFront,
+    CalendarDays,
+    ClipboardList,
+    LayoutDashboard,
+    Route,
+    Search,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
-import { TeamSwitcher } from '@/components/team-switcher';
 import {
     Sidebar,
     SidebarContent,
@@ -25,34 +32,38 @@ export function AppSidebar() {
 
     const mainNavItems: NavItem[] = [
         {
-            title: 'Dashboard',
+            title: 'Overview',
             href: dashboardUrl,
-            icon: LayoutGrid,
+            icon: LayoutDashboard,
         },
         {
-            title: 'Manage Buses',
+            title: 'Buses',
             href: '/admin/manage-buses',
+            icon: BusFront,
         },
         {
-            title: 'Manage Routes',
+            title: 'Routes',
             href: '/admin/manage-routes',
-        },
-        {   
-            title: 'Manage Schedules',
-            href: '/admin/manage-schedules',
+            icon: Route,
         },
         {
-            title: 'Manage Reservations',
+            title: 'Schedules',
+            href: '/admin/manage-schedules',
+            icon: CalendarDays,
+        },
+        {
+            title: 'Reservations',
             href: '/admin/manage-reservations',
+            icon: ClipboardList,
+        },
+        {
+            title: 'Book a trip',
+            href: '/booking',
+            icon: Search,
         },
     ];
 
     const footerNavItems: NavItem[] = [
-        {
-            title: 'Repository',
-            href: 'https://github.com/laravel/react-starter-kit',
-            icon: FolderGit2,
-        },
         {
             title: 'Documentation',
             href: 'https://laravel.com/docs/starter-kits#react',
@@ -62,21 +73,23 @@ export function AppSidebar() {
 
     return (
         <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+            <SidebarHeader className="px-4 pt-4 pb-5">
                 <SidebarMenu>
                     <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild>
+                        <SidebarMenuButton
+                            size="lg"
+                            asChild
+                            className="h-auto hover:bg-transparent"
+                        >
                             <Link href={dashboardUrl} prefetch>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <TeamSwitcher />
-                    </SidebarMenuItem>
-                </SidebarMenu>
+                <p className="mt-4 px-2 text-[10px] font-semibold tracking-[0.16em] text-sidebar-foreground/45 uppercase">
+                    Workspace
+                </p>
             </SidebarHeader>
 
             <SidebarContent>
@@ -84,7 +97,16 @@ export function AppSidebar() {
             </SidebarContent>
 
             <SidebarFooter>
-                <NavFooter items={footerNavItems} className="mt-auto" />
+                <div className="mx-2 mb-3 rounded-xl border border-sidebar-border bg-sidebar-accent/70 p-3">
+                    <p className="text-xs font-semibold text-sidebar-foreground">
+                        Fleet status
+                    </p>
+                    <p className="mt-1 flex items-center gap-2 text-[11px] text-sidebar-foreground/65">
+                        <span className="size-1.5 rounded-full bg-emerald-400" />
+                        All systems operational
+                    </p>
+                </div>
+                <NavFooter items={footerNavItems} />
                 <NavUser />
             </SidebarFooter>
         </Sidebar>
