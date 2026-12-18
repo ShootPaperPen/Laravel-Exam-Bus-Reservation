@@ -8,8 +8,6 @@ import {
     Route as RouteIcon,
     TicketCheck,
 } from 'lucide-react';
-import { useState } from 'react';
-import PendingInvitationsModal from '@/components/pending-invitations-modal';
 import {
     AdminPanel,
     AdminPage,
@@ -19,8 +17,6 @@ import {
     TableShell,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
-import { dashboard } from '@/routes';
-import type { DashboardInvitation } from '@/types';
 
 type ReservationSummary = {
     reservation_id: number;
@@ -31,7 +27,6 @@ type ReservationSummary = {
 };
 
 type Props = {
-    pendingInvitations?: DashboardInvitation[];
     stats: {
         reservations: number;
         buses: number;
@@ -72,25 +67,13 @@ const metrics = [
     },
 ] as const;
 
-export default function Dashboard({
-    pendingInvitations = [],
-    stats,
-    latestReservations,
-}: Props) {
-    const [showInvitations, setShowInvitations] = useState(
-        pendingInvitations.length > 0,
-    );
+export default function Dashboard({ stats, latestReservations }: Props) {
     const { auth } = usePage().props;
     const greetingName = auth.user.name.split(' ')[0];
 
     return (
         <>
             <Head title="Overview" />
-            <PendingInvitationsModal
-                invitations={pendingInvitations}
-                open={pendingInvitations.length > 0 && showInvitations}
-                onOpenChange={setShowInvitations}
-            />
             <AdminPage
                 title={`Good day, ${greetingName}`}
                 description="Here is what's happening across your bus operations today."
@@ -265,11 +248,11 @@ export default function Dashboard({
     );
 }
 
-Dashboard.layout = (props: { currentTeam?: { slug: string } | null }) => ({
+Dashboard.layout = () => ({
     breadcrumbs: [
         {
             title: 'Overview',
-            href: props.currentTeam ? dashboard(props.currentTeam.slug) : '/',
+            href: '/dashboard',
         },
     ],
 });

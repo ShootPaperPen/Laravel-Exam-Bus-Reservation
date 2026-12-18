@@ -242,7 +242,6 @@ return Chisel::script(__DIR__)
             $c->files(...[
                 ...$paths['passkey_files'],
                 'app/Http/Responses/PasskeyLoginResponse.php',
-                'database/migrations/2024_01_01_000000_create_passkeys_table.php',
             ])->delete();
         },
     )

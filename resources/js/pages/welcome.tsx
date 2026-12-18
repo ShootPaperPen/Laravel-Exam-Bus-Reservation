@@ -8,11 +8,10 @@ import {
     ShieldCheck,
     Sparkles,
 } from 'lucide-react';
-import { dashboard, login, register } from '@/routes';
 
 export default function Welcome() {
-    const { auth, currentTeam } = usePage().props;
-    const dashboardUrl = currentTeam ? dashboard(currentTeam.slug) : '/';
+    const { auth } = usePage().props;
+    const dashboardUrl = '/dashboard';
 
     return (
         <>
@@ -24,7 +23,7 @@ export default function Welcome() {
                             <BusFront className="size-5" />
                         </span>
                         <span className="text-base font-bold tracking-tight text-slate-900">
-                            Wayfare
+                            LaBus
                         </span>
                     </Link>
                     <nav className="flex items-center gap-2 sm:gap-4">
@@ -44,16 +43,16 @@ export default function Welcome() {
                         ) : (
                             <>
                                 <Link
-                                    href={login()}
-                                    className="px-3 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900"
+                                    href="/login"
+                                    className="rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
                                 >
                                     Log in
                                 </Link>
                                 <Link
-                                    href={register()}
-                                    className="rounded-lg bg-[#123a34] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1b5148]"
+                                    href="/register"
+                                    className="rounded-lg bg-[#123a34] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1b5148]"
                                 >
-                                    Create account
+                                    Register
                                 </Link>
                             </>
                         )}

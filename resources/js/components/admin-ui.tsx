@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -14,12 +15,25 @@ export function AdminPage({
     action,
     children,
 }: AdminPageProps) {
+    const { errors } = usePage().props;
+    const firstError = Object.values(errors).find(
+        (error) => typeof error === 'string',
+    );
+
     return (
         <main className="admin-page mx-auto min-h-[calc(100vh-4rem)] w-full max-w-[1600px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
+            {firstError && (
+                <p
+                    role="alert"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                >
+                    {firstError}
+                </p>
+            )}
             <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <p className="mb-1 text-xs font-semibold tracking-[0.16em] text-primary uppercase">
-                        Wayfare operations
+                        LaBus
                     </p>
                     <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
                         {title}

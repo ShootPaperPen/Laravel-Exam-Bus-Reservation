@@ -20,6 +20,7 @@ interface ScheduleObject {
     departure_date: string;
     departure_time: string;
     available_seats: number;
+    fare: number | string;
 }
 
 interface BusObject {
@@ -94,6 +95,8 @@ export default function Schedule({
                                     Departure
                                 </th>
                                 <th className="px-5 py-3.5 sm:px-6">Seats</th>
+                                <th className="px-5 py-3.5 sm:px-6">Fare</th>
+                                <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {schedules.length ? (
@@ -133,12 +136,140 @@ export default function Schedule({
                                                     left
                                                 </span>
                                             </TableCell>
+                                            <TableCell>
+                                                ₱
+                                                {Number(schedule.fare).toFixed(
+                                                    2,
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <details>
+                                                    <summary className="cursor-pointer font-medium text-primary">
+                                                        Edit
+                                                    </summary>
+                                                    <Form
+                                                        action={`/admin/manage-schedules/${schedule.schedule_id}`}
+                                                        method="patch"
+                                                        className="mt-3 min-w-64 space-y-3"
+                                                    >
+                                                        <select
+                                                            name="bus_id"
+                                                            defaultValue={
+                                                                schedule.bus_id
+                                                            }
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            required
+                                                        >
+                                                            {buses.map(
+                                                                (bus) => (
+                                                                    <option
+                                                                        key={
+                                                                            bus.bus_id
+                                                                        }
+                                                                        value={
+                                                                            bus.bus_id
+                                                                        }
+                                                                    >
+                                                                        Bus{' '}
+                                                                        {
+                                                                            bus.bus_number
+                                                                        }
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                        <select
+                                                            name="route_id"
+                                                            defaultValue={
+                                                                schedule.route_id
+                                                            }
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            required
+                                                        >
+                                                            {routes.map(
+                                                                (route) => (
+                                                                    <option
+                                                                        key={
+                                                                            route.route_id
+                                                                        }
+                                                                        value={
+                                                                            route.route_id
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            route.route_name
+                                                                        }
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="departure_date"
+                                                            type="date"
+                                                            defaultValue={
+                                                                schedule.departure_date
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="departure_time"
+                                                            type="time"
+                                                            defaultValue={schedule.departure_time.slice(
+                                                                0,
+                                                                5,
+                                                            )}
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="available_seats"
+                                                            type="number"
+                                                            min="0"
+                                                            defaultValue={
+                                                                schedule.available_seats
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="fare"
+                                                            type="number"
+                                                            min="0"
+                                                            step="0.01"
+                                                            defaultValue={
+                                                                schedule.fare
+                                                            }
+                                                            required
+                                                        />
+                                                        <Button
+                                                            type="submit"
+                                                            size="sm"
+                                                        >
+                                                            Save changes
+                                                        </Button>
+                                                    </Form>
+                                                </details>
+                                            </TableCell>
                                         </tr>
                                     ))
                                 ) : (
                                     <tr>
                                         <td
-                                            colSpan={5}
+                                            colSpan={7}
                                             className="px-6 py-12 text-center text-sm text-slate-500"
                                         >
                                             No trips scheduled yet. Add buses
@@ -254,6 +385,21 @@ export default function Schedule({
                                         <InputError
                                             message={errors.available_seats}
                                         />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="fare">
+                                            Fare per seat (PHP)
+                                        </Label>
+                                        <Input
+                                            id="fare"
+                                            className={inputClass}
+                                            name="fare"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            required
+                                        />
+                                        <InputError message={errors.fare} />
                                     </div>
                                     {(!buses.length || !routes.length) && (
                                         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">

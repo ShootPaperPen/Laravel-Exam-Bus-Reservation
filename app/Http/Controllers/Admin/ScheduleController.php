@@ -6,37 +6,86 @@ use App\Http\Controllers\Controller;
 use App\Models\Bus;
 use App\Models\Route;
 use App\Models\Schedule;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class ScheduleController extends Controller
 {
-    function index() {
+    public function index(): Response
+    {
         $schedules = Schedule::get();
-        $buses = Bus::get(["bus_id", "bus_number"]);
-        $routes = Route::get(["route_id", "route_name"]);
+        $buses = Bus::get(['bus_id', 'bus_number']);
+        $routes = Route::get(['route_id', 'route_name']);
 
         return Inertia::render(
-            "admin/schedule",
+            'admin/schedule',
             [
-                "schedules" => $schedules,
-                "buses" => $buses,
-                "routes" => $routes
+                'schedules' => $schedules,
+                'buses' => $buses,
+                'routes' => $routes,
             ]
         );
     }
 
-    function store(Request $request) {
+    public function store(Request $request): RedirectResponse
+    {
         $newSchedule = $request->validate([
-            "bus_id" => ["required"],
-            "route_id" => ["required"],
-            "departure_date" => ["required"],
-            "departure_time" => ["required"],
-            "available_seats" => ["required"],
+            'bus_id' => ['required', 'integer', 'exists:buses,bus_id'],
+            'route_id' => ['required', 'integer', 'exists:routes,route_id'],
+            'departure_date' => ['required', 'date'],
+            'departure_time' => ['required', 'date_format:H:i'],
+            'available_seats' => ['required', 'integer', 'min:1'],
+            'fare' => ['required', 'numeric', 'min:0'],
         ]);
+
+        $bus = Bus::query()->whereKey((int) $newSchedule['bus_id'])->firstOrFail();
+
+        if ($newSchedule['available_seats'] > $bus->seating_capacity) {
+            return back()
+                ->withErrors(['available_seats' => 'Available seats cannot exceed the bus seating capacity.'])
+                ->withInput();
+        }
 
         Schedule::create($newSchedule);
 
-        return back()->with("success", "Successfully created new schedule.");
+        return back()->with('success', 'Successfully created new schedule.');
+    }
+
+    public function update(Request $request, Schedule $schedule): RedirectResponse
+    {
+        $validated = $request->validate([
+            'bus_id' => ['required', 'integer', 'exists:buses,bus_id'],
+            'route_id' => ['required', 'integer', 'exists:routes,route_id'],
+            'departure_date' => ['required', 'date'],
+            'departure_time' => ['required', 'date_format:H:i'],
+            'available_seats' => ['required', 'integer', 'min:0'],
+            'fare' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $bus = Bus::query()->whereKey((int) $validated['bus_id'])->firstOrFail();
+        $reservedSeats = $schedule->reservations()->count();
+
+        if ($validated['available_seats'] > $bus->seating_capacity - $reservedSeats) {
+            throw ValidationException::withMessages([
+                'available_seats' => 'Available seats cannot exceed capacity after current reservations.',
+            ]);
+        }
+
+        if ($schedule->reservations()->exists()) {
+            $highestReservedSeat = $schedule->reservations()->max('seat_number');
+
+            if ($highestReservedSeat > $bus->seating_capacity) {
+                throw ValidationException::withMessages([
+                    'bus_id' => 'The selected bus does not have enough seats for existing reservations.',
+                ]);
+            }
+        }
+
+        $schedule->update($validated);
+
+        return back()->with('success', 'Schedule updated successfully.');
     }
 }

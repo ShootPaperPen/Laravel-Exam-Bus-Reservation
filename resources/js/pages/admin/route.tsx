@@ -60,6 +60,7 @@ export default function Route({ routes = [] }: Props) {
                                 <th className="px-5 py-3.5 sm:px-6">
                                     Duration
                                 </th>
+                                <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {routes.length ? (
@@ -89,12 +90,85 @@ export default function Route({ routes = [] }: Props) {
                                             <TableCell>
                                                 {route.duration} hrs
                                             </TableCell>
+                                            <TableCell>
+                                                <details>
+                                                    <summary className="cursor-pointer font-medium text-primary">
+                                                        Edit
+                                                    </summary>
+                                                    <Form
+                                                        action={`/admin/manage-routes/${route.route_id}`}
+                                                        method="patch"
+                                                        className="mt-3 min-w-64 space-y-3"
+                                                    >
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="route_name"
+                                                            defaultValue={
+                                                                route.route_name
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="departure_location"
+                                                            defaultValue={
+                                                                route.departure_location
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="destination"
+                                                            defaultValue={
+                                                                route.destination
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="distance"
+                                                            type="number"
+                                                            min="1"
+                                                            defaultValue={
+                                                                route.distance
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="duration"
+                                                            type="number"
+                                                            min="1"
+                                                            defaultValue={
+                                                                route.duration
+                                                            }
+                                                            required
+                                                        />
+                                                        <Button
+                                                            type="submit"
+                                                            size="sm"
+                                                        >
+                                                            Save changes
+                                                        </Button>
+                                                    </Form>
+                                                </details>
+                                            </TableCell>
                                         </tr>
                                     ))
                                 ) : (
                                     <tr>
                                         <td
-                                            colSpan={4}
+                                            colSpan={5}
                                             className="px-6 py-12 text-center text-sm text-slate-500"
                                         >
                                             No routes have been added yet.

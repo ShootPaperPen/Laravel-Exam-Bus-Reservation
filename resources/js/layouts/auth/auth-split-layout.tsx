@@ -52,7 +52,7 @@ export default function AuthSplitLayout({
                         <BusFront className="size-5" />
                     </span>
                     <span className="text-lg font-semibold tracking-tight">
-                        Wayfare
+                        LaBus
                     </span>
                 </Link>
                 <div className="relative z-10 mb-8 max-w-xl">
@@ -74,7 +74,7 @@ export default function AuthSplitLayout({
                     </div>
                 </div>
                 <p className="relative z-10 text-xs text-white/50">
-                    © {new Date().getFullYear()} Wayfare. Travel well.
+                    © {new Date().getFullYear()} LaBus. Travel well.
                 </p>
             </section>
             <section className="auth-form-panel flex min-h-screen items-center justify-center px-5 py-12 sm:px-10 lg:px-14">
@@ -87,7 +87,7 @@ export default function AuthSplitLayout({
                             <BusFront className="size-5" />
                         </span>
                         <span className="font-semibold tracking-tight">
-                            Wayfare
+                            LaBus
                         </span>
                     </Link>
                     <div className="mb-8">

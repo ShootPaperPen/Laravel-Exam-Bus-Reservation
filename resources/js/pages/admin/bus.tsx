@@ -40,6 +40,10 @@ function formatDateTime(value: string) {
     });
 }
 
+function toDateTimeLocal(value: string) {
+    return value.replace(' ', 'T').slice(0, 16);
+}
+
 export default function Bus({ buses = [] }: Props) {
     return (
         <>
@@ -72,6 +76,7 @@ export default function Bus({ buses = [] }: Props) {
                                 <th className="px-5 py-3.5 sm:px-6">
                                     Next departure
                                 </th>
+                                <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {buses.length ? (
@@ -108,12 +113,107 @@ export default function Bus({ buses = [] }: Props) {
                                                     bus.departure_time,
                                                 )}
                                             </TableCell>
+                                            <TableCell>
+                                                <details>
+                                                    <summary className="cursor-pointer font-medium text-primary">
+                                                        Edit
+                                                    </summary>
+                                                    <Form
+                                                        action={`/admin/manage-buses/${bus.bus_id}`}
+                                                        method="patch"
+                                                        className="mt-3 min-w-64 space-y-3"
+                                                    >
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="bus_number"
+                                                            type="number"
+                                                            min="1"
+                                                            defaultValue={
+                                                                bus.bus_number
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="seating_capacity"
+                                                            type="number"
+                                                            min="1"
+                                                            defaultValue={
+                                                                bus.seating_capacity
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="driver_name"
+                                                            defaultValue={
+                                                                bus.driver_name
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="departure_location"
+                                                            defaultValue={
+                                                                bus.departure_location
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="destination"
+                                                            defaultValue={
+                                                                bus.destination
+                                                            }
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="departure_time"
+                                                            type="datetime-local"
+                                                            defaultValue={toDateTimeLocal(
+                                                                bus.departure_time,
+                                                            )}
+                                                            required
+                                                        />
+                                                        <Input
+                                                            className={
+                                                                inputClass
+                                                            }
+                                                            name="arrival_time"
+                                                            type="datetime-local"
+                                                            defaultValue={toDateTimeLocal(
+                                                                bus.arrival_time,
+                                                            )}
+                                                            required
+                                                        />
+                                                        <Button
+                                                            type="submit"
+                                                            size="sm"
+                                                        >
+                                                            Save changes
+                                                        </Button>
+                                                    </Form>
+                                                </details>
+                                            </TableCell>
                                         </tr>
                                     ))
                                 ) : (
                                     <tr>
                                         <td
-                                            colSpan={5}
+                                            colSpan={6}
                                             className="px-6 py-12 text-center text-sm text-slate-500"
                                         >
                                             No buses added yet. Use the form to

@@ -74,6 +74,7 @@ export default function Reservation({ reservations, schedules }: Props) {
                                 <th className="px-5 py-3.5 sm:px-6">Seat</th>
                                 <th className="px-5 py-3.5 sm:px-6">Date</th>
                                 <th className="px-5 py-3.5 sm:px-6">Status</th>
+                                <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {reservations.length ? (
@@ -110,12 +111,79 @@ export default function Reservation({ reservations, schedules }: Props) {
                                                     status={reservation.status}
                                                 />
                                             </TableCell>
+                                            <TableCell>
+                                                <div className="flex flex-col items-start gap-2">
+                                                    {reservation.status ===
+                                                        'pending' && (
+                                                        <Form
+                                                            action={`/admin/manage-reservations/${reservation.reservation_id}/approve`}
+                                                            method="patch"
+                                                        >
+                                                            <Button
+                                                                type="submit"
+                                                                size="sm"
+                                                            >
+                                                                Approve
+                                                            </Button>
+                                                        </Form>
+                                                    )}
+                                                    <details>
+                                                        <summary className="cursor-pointer text-xs font-medium text-primary">
+                                                            Edit
+                                                        </summary>
+                                                        <Form
+                                                            action={`/admin/manage-reservations/${reservation.reservation_id}`}
+                                                            method="patch"
+                                                            className="mt-3 min-w-56 space-y-3"
+                                                        >
+                                                            <Input
+                                                                className={
+                                                                    inputClass
+                                                                }
+                                                                name="passenger_name"
+                                                                defaultValue={
+                                                                    reservation.passenger_name
+                                                                }
+                                                                required
+                                                            />
+                                                            <Input
+                                                                className={
+                                                                    inputClass
+                                                                }
+                                                                name="contact_information"
+                                                                defaultValue={
+                                                                    reservation.contact_information
+                                                                }
+                                                                required
+                                                            />
+                                                            <Input
+                                                                className={
+                                                                    inputClass
+                                                                }
+                                                                name="seat_number"
+                                                                type="number"
+                                                                min="1"
+                                                                defaultValue={
+                                                                    reservation.seat_number
+                                                                }
+                                                                required
+                                                            />
+                                                            <Button
+                                                                type="submit"
+                                                                size="sm"
+                                                            >
+                                                                Save changes
+                                                            </Button>
+                                                        </Form>
+                                                    </details>
+                                                </div>
+                                            </TableCell>
                                         </tr>
                                     ))
                                 ) : (
                                     <tr>
                                         <td
-                                            colSpan={5}
+                                            colSpan={6}
                                             className="px-6 py-12 text-center text-sm text-slate-500"
                                         >
                                             No reservations yet. New bookings
@@ -128,8 +196,8 @@ export default function Reservation({ reservations, schedules }: Props) {
                     </AdminPanel>
 
                     <AdminPanel
-                        title="Add a reservation"
-                        description="Record a passenger booking for a scheduled trip."
+                        title="Record a reservation"
+                        description="Manually entered reservations begin pending and need approval."
                     >
                         <Form
                             {...store.form()}
@@ -195,59 +263,20 @@ export default function Reservation({ reservations, schedules }: Props) {
                                             message={errors.contact_information}
                                         />
                                     </div>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="space-y-1.5">
-                                            <Label htmlFor="seat_number">
-                                                Seat number
-                                            </Label>
-                                            <Input
-                                                id="seat_number"
-                                                className={inputClass}
-                                                name="seat_number"
-                                                type="number"
-                                                min="1"
-                                                required
-                                            />
-                                            <InputError
-                                                message={errors.seat_number}
-                                            />
-                                        </div>
-                                        <div className="space-y-1.5">
-                                            <Label htmlFor="status">
-                                                Status
-                                            </Label>
-                                            <select
-                                                id="status"
-                                                name="status"
-                                                defaultValue="confirmed"
-                                                className={inputClass}
-                                                required
-                                            >
-                                                <option value="confirmed">
-                                                    Confirmed
-                                                </option>
-                                                <option value="pending">
-                                                    Pending
-                                                </option>
-                                            </select>
-                                            <InputError
-                                                message={errors.status}
-                                            />
-                                        </div>
-                                    </div>
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="reservation_date">
-                                            Reservation date
+                                        <Label htmlFor="seat_number">
+                                            Seat number
                                         </Label>
                                         <Input
-                                            id="reservation_date"
+                                            id="seat_number"
                                             className={inputClass}
-                                            name="reservation_date"
-                                            type="date"
+                                            name="seat_number"
+                                            type="number"
+                                            min="1"
                                             required
                                         />
                                         <InputError
-                                            message={errors.reservation_date}
+                                            message={errors.seat_number}
                                         />
                                     </div>
                                     {!schedules.length && (

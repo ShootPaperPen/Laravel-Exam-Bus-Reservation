@@ -2,9 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Enums\TeamRole;
-use App\Models\Team;
-use App\Models\TeamInvitation;
+use App\Models\Bus;
+use App\Models\Reservation;
+use App\Models\Route as BusRoute;
+use App\Models\Schedule;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -14,137 +15,85 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guests_are_redirected_to_the_login_page()
+    public function test_guests_are_redirected_to_the_login_page(): void
     {
-        $user = User::factory()->create();
-        $team = $user->currentTeam;
-
-        $response = $this->get(route('dashboard'));
-        $response->assertRedirect(route('login'));
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
     }
 
-    public function test_authenticated_users_can_visit_the_dashboard()
+    public function test_employee_users_can_visit_the_operations_dashboard(): void
     {
-        $user = User::factory()->create();
-        $team = $user->currentTeam;
-
-        $response = $this
-            ->actingAs($user)
-            ->get(route('dashboard'));
-
-        $response->assertOk();
+        $this->actingAs(User::factory()->employee()->create())
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('dashboard')
+                ->has('stats')
+                ->has('latestReservations'),
+            );
     }
 
-    public function test_dashboard_includes_pending_invitations_for_the_authenticated_user()
+    public function test_customers_see_only_their_reservations_on_the_dashboard(): void
     {
-        $owner = User::factory()->create(['name' => 'Taylor Otwell']);
-        $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
-        $team = Team::factory()->create(['name' => 'Laravel Team']);
+        $customer = User::factory()->create();
+        $otherCustomer = User::factory()->create();
+        $schedule = $this->createSchedule();
 
-        $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
-
-        $invitation = TeamInvitation::factory()->create([
-            'team_id' => $team->id,
-            'email' => 'invited@example.com',
-            'invited_by' => $owner->id,
+        $reservation = Reservation::create([
+            'user_id' => $customer->id,
+            'schedule_id' => $schedule->schedule_id,
+            'passenger_name' => $customer->name,
+            'contact_information' => $customer->email,
+            'seat_number' => 1,
+            'reservation_date' => today(),
+            'status' => 'pending',
+        ]);
+        Reservation::create([
+            'user_id' => $otherCustomer->id,
+            'schedule_id' => $schedule->schedule_id,
+            'passenger_name' => $otherCustomer->name,
+            'contact_information' => $otherCustomer->email,
+            'seat_number' => 2,
+            'reservation_date' => today(),
+            'status' => 'confirmed',
         ]);
 
-        $response = $this
-            ->actingAs($invitedUser)
-            ->get(route('dashboard'));
-
-        $response->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->has('pendingInvitations', 1)
-            ->where('pendingInvitations.0.code', $invitation->code)
-            ->where('pendingInvitations.0.inviterName', 'Taylor Otwell')
-            ->where('pendingInvitations.0.team.name', 'Laravel Team')
-            ->where('pendingInvitations.0.team.slug', $team->slug)
-            ->missing('pendingInvitations.0.teamName'),
-        );
+        $this->actingAs($customer)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('customer/dashboard')
+                ->has('reservations', 1)
+                ->where('reservations.0.reservation_id', $reservation->reservation_id),
+            );
     }
 
-    public function test_dashboard_does_not_include_accepted_invitations()
+    private function createSchedule(): Schedule
     {
-        $owner = User::factory()->create();
-        $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
-        $team = Team::factory()->create();
-
-        $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
-
-        TeamInvitation::factory()->accepted()->create([
-            'team_id' => $team->id,
-            'email' => 'invited@example.com',
-            'invited_by' => $owner->id,
+        $bus = Bus::create([
+            'bus_number' => 101,
+            'seating_capacity' => 20,
+            'driver_name' => 'Taylor Driver',
+            'departure_location' => 'Manila',
+            'destination' => 'Baguio',
+            'departure_time' => today()->addDay()->setTime(8, 0),
+            'arrival_time' => today()->addDay()->setTime(14, 0),
         ]);
 
-        $response = $this
-            ->actingAs($invitedUser)
-            ->get(route('dashboard'));
-
-        $response->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->has('pendingInvitations', 0),
-        );
-    }
-
-    public function test_dashboard_excludes_expired_invitations_without_deleting_them()
-    {
-        $owner = User::factory()->create();
-        $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
-        $team = Team::factory()->create();
-
-        $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
-
-        $invitation = TeamInvitation::factory()->expired()->create([
-            'team_id' => $team->id,
-            'email' => 'invited@example.com',
-            'invited_by' => $owner->id,
+        $route = BusRoute::create([
+            'route_name' => 'Manila to Baguio',
+            'departure_location' => 'Manila',
+            'destination' => 'Baguio',
+            'distance' => 250,
+            'duration' => 6,
         ]);
 
-        $response = $this
-            ->actingAs($invitedUser)
-            ->get(route('dashboard'));
-
-        $response->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->has('pendingInvitations', 0),
-        );
-
-        $this->assertDatabaseHas('team_invitations', [
-            'id' => $invitation->id,
-        ]);
-    }
-
-    public function test_dashboard_does_not_include_or_delete_other_users_invitations()
-    {
-        $owner = User::factory()->create();
-        $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
-        $team = Team::factory()->create();
-
-        $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
-
-        $invitation = TeamInvitation::factory()->expired()->create([
-            'team_id' => $team->id,
-            'email' => 'someone@example.com',
-            'invited_by' => $owner->id,
-        ]);
-
-        $response = $this
-            ->actingAs($invitedUser)
-            ->get(route('dashboard'));
-
-        $response->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->has('pendingInvitations', 0),
-        );
-
-        $this->assertDatabaseHas('team_invitations', [
-            'id' => $invitation->id,
+        return Schedule::create([
+            'bus_id' => $bus->bus_id,
+            'route_id' => $route->route_id,
+            'departure_date' => today()->addDay(),
+            'departure_time' => '08:00',
+            'available_seats' => 20,
+            'fare' => 520,
         ]);
     }
 }

@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
     ArrowUpDown,
@@ -9,73 +9,33 @@ import {
     Search,
     ShieldCheck,
     Sparkles,
-    Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 type Trip = {
-    id: string;
-    operator: string;
+    schedule_id: number;
+    bus_number: number;
+    driver_name: string;
     from: string;
     to: string;
-    departure: string;
-    arrival: string;
-    duration: string;
-    price: number;
-    seats: number;
-    comfort: string;
+    departure_date: string;
+    departure_time: string;
+    arrival_time: string;
+    duration: number;
+    fare: number | string;
+    available_seats: number;
 };
 
-const trips: Trip[] = [
-    {
-        id: 'WF-104',
-        operator: 'Wayfare Express',
-        from: 'Manila',
-        to: 'Baguio',
-        departure: '07:00',
-        arrival: '12:45',
-        duration: '5h 45m',
-        price: 520,
-        seats: 18,
-        comfort: 'Premium coach',
-    },
-    {
-        id: 'WF-208',
-        operator: 'Northline Transit',
-        from: 'Manila',
-        to: 'Baguio',
-        departure: '09:30',
-        arrival: '15:20',
-        duration: '5h 50m',
-        price: 450,
-        seats: 9,
-        comfort: 'Standard coach',
-    },
-    {
-        id: 'WF-316',
-        operator: 'Wayfare Express',
-        from: 'Manila',
-        to: 'Baguio',
-        departure: '13:15',
-        arrival: '19:00',
-        duration: '5h 45m',
-        price: 520,
-        seats: 5,
-        comfort: 'Premium coach',
-    },
-    {
-        id: 'WF-422',
-        operator: 'Coastal Connect',
-        from: 'Manila',
-        to: 'La Union',
-        departure: '08:00',
-        arrival: '13:15',
-        duration: '5h 15m',
-        price: 390,
-        seats: 12,
-        comfort: 'Standard coach',
-    },
-];
+interface Props {
+    trips: Trip[];
+    departures: string[];
+    destinations: string[];
+    filters: {
+        from: string;
+        to: string;
+        date: string;
+    };
+}
 
 function formatCurrency(value: number) {
     return new Intl.NumberFormat('en-PH', {
@@ -85,24 +45,33 @@ function formatCurrency(value: number) {
     }).format(value);
 }
 
-export default function SearchTrips() {
-    const [origin, setOrigin] = useState('Manila');
-    const [destination, setDestination] = useState('Baguio');
-    const [departDate, setDepartDate] = useState('');
-    const [passengers, setPassengers] = useState('1');
-    const [searched, setSearched] = useState(false);
-
-    const matchingTrips = useMemo(
-        () =>
-            trips.filter(
-                (trip) => trip.from === origin && trip.to === destination,
-            ),
-        [destination, origin],
-    );
+export default function SearchTrips({
+    trips,
+    departures,
+    destinations,
+    filters,
+}: Props) {
+    const [origin, setOrigin] = useState(filters.from);
+    const [destination, setDestination] = useState(filters.to);
+    const [departDate, setDepartDate] = useState(filters.date);
+    const matchingTrips = trips;
 
     function swapCities() {
         setOrigin(destination);
         setDestination(origin);
+    }
+
+    function searchTrips(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        router.get(
+            '/booking',
+            {
+                from: origin || undefined,
+                to: destination || undefined,
+                date: departDate || undefined,
+            },
+            { preserveScroll: true },
+        );
     }
 
     return (
@@ -124,11 +93,8 @@ export default function SearchTrips() {
                         </p>
 
                         <form
-                            className="mt-7 grid gap-3 rounded-2xl bg-white p-3 shadow-xl lg:grid-cols-[1fr_auto_1fr_1fr_0.7fr_auto]"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                setSearched(true);
-                            }}
+                            className="mt-7 grid gap-3 rounded-2xl bg-white p-3 shadow-xl lg:grid-cols-[1fr_auto_1fr_1fr_auto]"
+                            onSubmit={searchTrips}
                         >
                             <label className="block px-2 py-1">
                                 <span className="mb-1.5 block text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
@@ -143,9 +109,12 @@ export default function SearchTrips() {
                                             setOrigin(event.target.value)
                                         }
                                     >
-                                        <option>Manila</option>
-                                        <option>La Union</option>
-                                        <option>Baguio</option>
+                                        <option value="">All locations</option>
+                                        {departures.map((departure) => (
+                                            <option key={departure}>
+                                                {departure}
+                                            </option>
+                                        ))}
                                     </select>
                                 </span>
                             </label>
@@ -170,9 +139,14 @@ export default function SearchTrips() {
                                             setDestination(event.target.value)
                                         }
                                     >
-                                        <option>Baguio</option>
-                                        <option>La Union</option>
-                                        <option>Manila</option>
+                                        <option value="">
+                                            All destinations
+                                        </option>
+                                        {destinations.map((destination) => (
+                                            <option key={destination}>
+                                                {destination}
+                                            </option>
+                                        ))}
                                     </select>
                                 </span>
                             </label>
@@ -188,30 +162,6 @@ export default function SearchTrips() {
                                     }
                                     className="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none"
                                 />
-                            </label>
-                            <label className="block border-t border-slate-100 px-2 py-1 lg:border-t-0 lg:border-l">
-                                <span className="mb-1.5 block text-[10px] font-semibold tracking-wide text-slate-400 uppercase">
-                                    Passengers
-                                </span>
-                                <span className="flex items-center gap-2">
-                                    <Users className="size-4 text-slate-400" />
-                                    <select
-                                        value={passengers}
-                                        onChange={(event) =>
-                                            setPassengers(event.target.value)
-                                        }
-                                        className="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none"
-                                    >
-                                        {[1, 2, 3, 4, 5].map((count) => (
-                                            <option key={count} value={count}>
-                                                {count}{' '}
-                                                {count === 1
-                                                    ? 'guest'
-                                                    : 'guests'}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </span>
                             </label>
                             <button
                                 type="submit"
@@ -237,9 +187,11 @@ export default function SearchTrips() {
                                     {destination}
                                 </h2>
                                 <p className="mt-1 text-xs text-slate-500">
-                                    {searched
-                                        ? `${matchingTrips.length} departures found · ${passengers} passenger${passengers === '1' ? '' : 's'}`
-                                        : 'Choose the departure that works for you.'}
+                                    {matchingTrips.length}{' '}
+                                    {matchingTrips.length === 1
+                                        ? 'departure'
+                                        : 'departures'}{' '}
+                                    found
                                 </p>
                             </div>
                             {departDate && (
@@ -258,7 +210,7 @@ export default function SearchTrips() {
                         {matchingTrips.length ? (
                             matchingTrips.map((trip) => (
                                 <article
-                                    key={trip.id}
+                                    key={trip.schedule_id}
                                     className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_-20px_rgba(15,45,38,0.35)] transition hover:border-emerald-200 sm:p-6"
                                 >
                                     <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
@@ -268,18 +220,17 @@ export default function SearchTrips() {
                                             </span>
                                             <div className="min-w-0">
                                                 <h3 className="truncate text-sm font-semibold text-slate-900">
-                                                    {trip.operator}
+                                                    Bus {trip.bus_number}
                                                 </h3>
                                                 <p className="mt-1 text-xs text-slate-500">
-                                                    {trip.comfort} · Trip{' '}
-                                                    {trip.id}
+                                                    {trip.driver_name}
                                                 </p>
                                             </div>
                                         </div>
                                         <div className="flex flex-1 items-center justify-between gap-4 lg:justify-center">
                                             <div>
                                                 <p className="text-xl font-semibold tracking-tight text-slate-900">
-                                                    {trip.departure}
+                                                    {trip.departure_time}
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">
                                                     {trip.from}
@@ -287,7 +238,7 @@ export default function SearchTrips() {
                                             </div>
                                             <div className="flex min-w-[92px] flex-col items-center text-slate-400">
                                                 <span className="text-[10px]">
-                                                    {trip.duration}
+                                                    {trip.duration}h
                                                 </span>
                                                 <span className="relative mt-2 h-px w-full bg-slate-200">
                                                     <ArrowRight className="absolute -top-2 -right-0.5 size-4 bg-white text-primary" />
@@ -295,7 +246,7 @@ export default function SearchTrips() {
                                             </div>
                                             <div>
                                                 <p className="text-xl font-semibold tracking-tight text-slate-900">
-                                                    {trip.arrival}
+                                                    {trip.arrival_time}
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">
                                                     {trip.to}
@@ -305,17 +256,20 @@ export default function SearchTrips() {
                                         <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 lg:min-w-[155px] lg:flex-col lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
                                             <div className="lg:text-right">
                                                 <p className="text-lg font-bold text-slate-900">
-                                                    {formatCurrency(trip.price)}
+                                                    {formatCurrency(
+                                                        Number(trip.fare),
+                                                    )}
                                                 </p>
                                                 <p className="mt-1 text-[11px] text-slate-500">
-                                                    {trip.seats} seats left
+                                                    {trip.available_seats} seats
+                                                    left
                                                 </p>
                                             </div>
                                             <Link
-                                                href={`/booking/seats?trip=${trip.id}`}
+                                                href={`/booking/seats?trip=${trip.schedule_id}`}
                                                 className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#16775b] px-4 text-xs font-semibold text-white transition hover:bg-[#12664d]"
                                             >
-                                                Choose seats
+                                                Choose seat
                                                 <ArrowRight className="size-3.5" />
                                             </Link>
                                         </div>
@@ -359,11 +313,8 @@ export default function SearchTrips() {
                             </div>
                         </div>
                         <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
-                            <span className="font-semibold">
-                                Preview only.
-                            </span>{' '}
-                            Trips and prices on this page are sample data; no
-                            booking will be submitted.
+                            Reservations are confirmed immediately. Online
+                            payment is not collected.
                         </div>
                     </aside>
                 </div>

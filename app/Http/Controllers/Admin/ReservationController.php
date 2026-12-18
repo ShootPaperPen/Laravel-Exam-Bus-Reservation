@@ -3,39 +3,148 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ReservationConfirmation;
 use App\Models\Reservation;
 use App\Models\Schedule;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class ReservationController extends Controller
 {
-    function index() {
-        $reservations = Reservation::get();
-        $schedules = Schedule::query()
-            ->orderBy('departure_date')
-            ->orderBy('departure_time')
-            ->get(['schedule_id', 'departure_date', 'departure_time']);
-
-        return Inertia::render("admin/reservation", [
-            "reservations" => $reservations,
-            "schedules" => $schedules,
+    public function index(): Response
+    {
+        return Inertia::render('admin/reservation', [
+            'reservations' => Reservation::query()
+                ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
+                ->latest('created_at')
+                ->get(),
+            'schedules' => Schedule::query()
+                ->orderBy('departure_date')
+                ->orderBy('departure_time')
+                ->get(['schedule_id', 'departure_date', 'departure_time']),
         ]);
     }
 
-    function store(Request $request) {
-
-        $newReservation = $request->validate([
-            "schedule_id" => ["required"],
-            "passenger_name" => ["required"],
-            "contact_information" => ["required"],
-            "seat_number" => ["required"],
-            "reservation_date" => ["required"],
-            "status" => ["required"]
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'schedule_id' => ['required', 'integer', 'exists:schedules,schedule_id'],
+            'passenger_name' => ['required', 'string', 'max:255'],
+            'contact_information' => ['required', 'string', 'max:255'],
+            'seat_number' => ['required', 'integer', 'min:1'],
         ]);
 
-        Reservation::create($newReservation);
+        DB::transaction(function () use ($validated) {
+            $schedule = Schedule::query()
+                ->with('bus')
+                ->lockForUpdate()
+                ->whereKey((int) $validated['schedule_id'])
+                ->firstOrFail();
 
-        return back()->with("success", "Successfully added new reservation.");
+            if ($validated['seat_number'] > $schedule->bus->seating_capacity) {
+                throw ValidationException::withMessages([
+                    'seat_number' => 'Choose a seat on this bus.',
+                ]);
+            }
+
+            if ($schedule->available_seats < 1) {
+                throw ValidationException::withMessages([
+                    'seat_number' => 'No seats remain on this trip.',
+                ]);
+            }
+
+            if (Reservation::query()
+                ->where('schedule_id', $schedule->schedule_id)
+                ->where('seat_number', $validated['seat_number'])
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'seat_number' => 'That seat has already been reserved.',
+                ]);
+            }
+
+            Reservation::create([
+                ...$validated,
+                'reservation_date' => today(),
+                'status' => 'pending',
+            ]);
+            $schedule->decrement('available_seats');
+        });
+
+        return back()->with('success', 'Reservation created and marked pending approval.');
+    }
+
+    public function update(Request $request, Reservation $reservation): RedirectResponse
+    {
+        $validated = $request->validate([
+            'passenger_name' => ['required', 'string', 'max:255'],
+            'contact_information' => ['required', 'string', 'max:255'],
+            'seat_number' => ['required', 'integer', 'min:1'],
+        ]);
+
+        DB::transaction(function () use ($validated, $reservation) {
+            $reservation = Reservation::query()
+                ->with('schedule.bus')
+                ->lockForUpdate()
+                ->whereKey($reservation->getKey())
+                ->firstOrFail();
+            $schedule = $reservation->schedule;
+
+            if ($validated['seat_number'] > $schedule->bus->seating_capacity) {
+                throw ValidationException::withMessages([
+                    'seat_number' => 'Choose a seat on this bus.',
+                ]);
+            }
+
+            if (Reservation::query()
+                ->where('schedule_id', $schedule->schedule_id)
+                ->where('seat_number', $validated['seat_number'])
+                ->where('reservation_id', '!=', $reservation->getKey())
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'seat_number' => 'That seat has already been reserved.',
+                ]);
+            }
+
+            $reservation->update($validated);
+        });
+
+        return back()->with('success', 'Reservation updated successfully.');
+    }
+
+    public function approve(Reservation $reservation): RedirectResponse
+    {
+        $reservation = DB::transaction(function () use ($reservation): Reservation {
+            $reservation = Reservation::query()
+                ->with('user')
+                ->lockForUpdate()
+                ->whereKey($reservation->getKey())
+                ->firstOrFail();
+
+            if ($reservation->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => 'Only pending reservations can be approved.',
+                ]);
+            }
+
+            $reservation->update(['status' => 'confirmed']);
+
+            return $reservation->load('schedule.bus', 'schedule.route');
+        });
+
+        if ($reservation->user) {
+            Mail::to($reservation->user->email)->send(new ReservationConfirmation($reservation));
+        }
+
+        return back()->with(
+            'success',
+            $reservation->user
+                ? 'Reservation approved and customer notified.'
+                : 'Reservation approved.',
+        );
     }
 }

@@ -1,7 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
-    ArrowRight,
     Armchair,
     BusFront,
     Check,
@@ -10,20 +9,77 @@ import {
     ShieldCheck,
     UserRound,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type FormEvent } from 'react';
+import InputError from '@/components/input-error';
 
-const occupiedSeats = new Set([2, 5, 9, 14]);
-const seatRows = Array.from({ length: 5 }, (_, row) => [
-    row * 4 + 1,
-    row * 4 + 2,
-    null,
-    row * 4 + 3,
-    row * 4 + 4,
-]);
+interface Trip {
+    schedule_id: number;
+    bus_number: number;
+    driver_name: string;
+    from: string;
+    to: string;
+    departure_date: string;
+    departure_time: string;
+    arrival_time: string;
+    duration: number;
+    fare: number | string;
+    available_seats: number;
+    seating_capacity: number;
+}
 
-export default function SelectSeat() {
-    const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
-    const [confirmed, setConfirmed] = useState(false);
+interface Props {
+    trip: Trip;
+    occupiedSeats: number[];
+}
+
+function formatTime(value: string) {
+    const [hour = '0', minute = '00'] = value.split(':');
+    const date = new Date();
+    date.setHours(Number(hour), Number(minute), 0, 0);
+    return date.toLocaleTimeString('en', {
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+}
+
+function formatDate(value: string) {
+    return new Date(`${value}T00:00:00`).toLocaleDateString('en', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
+
+function formatCurrency(value: number | string) {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+        maximumFractionDigits: 2,
+    }).format(Number(value));
+}
+
+export default function SelectSeat({ trip, occupiedSeats }: Props) {
+    const { auth } = usePage().props;
+    const { data, setData, post, processing, errors } = useForm({
+        schedule_id: trip.schedule_id,
+        seat_number: 0,
+        passenger_name: auth.user.name,
+        phone: '',
+    });
+    const selectedSeat = data.seat_number || null;
+    const seatRows: (number | null | undefined)[][] = Array.from(
+        { length: Math.ceil(trip.seating_capacity / 4) },
+        (_, row) =>
+            [row * 4 + 1, row * 4 + 2, null, row * 4 + 3, row * 4 + 4].map(
+                (seat) =>
+                    seat !== null && seat > trip.seating_capacity ? null : seat,
+            ),
+    );
+
+    function submitReservation(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        post('/booking', { preserveScroll: true });
+    }
 
     return (
         <>
@@ -47,7 +103,7 @@ export default function SelectSeat() {
                     </div>
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
                         <ShieldCheck className="size-3.5" />
-                        Seat selection preview
+                        {trip.available_seats} seats available
                     </span>
                 </div>
 
@@ -61,15 +117,15 @@ export default function SelectSeat() {
                                     </span>
                                     <div>
                                         <p className="text-sm font-semibold text-slate-900">
-                                            Wayfare Express
+                                            Bus {trip.bus_number}
                                         </p>
                                         <p className="mt-1 text-xs text-slate-500">
-                                            Premium coach · Trip WF-104
+                                            {trip.driver_name}
                                         </p>
                                     </div>
                                 </div>
                                 <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-                                    Manila to Baguio
+                                    {trip.from} to {trip.to}
                                 </span>
                             </div>
                             <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3">
@@ -80,7 +136,8 @@ export default function SelectSeat() {
                                             DEPARTURE
                                         </p>
                                         <p className="mt-0.5 text-xs font-semibold text-slate-800">
-                                            7:00 AM · Dec 12
+                                            {formatTime(trip.departure_time)} ·{' '}
+                                            {formatDate(trip.departure_date)}
                                         </p>
                                     </div>
                                 </div>
@@ -91,7 +148,8 @@ export default function SelectSeat() {
                                             ARRIVAL
                                         </p>
                                         <p className="mt-0.5 text-xs font-semibold text-slate-800">
-                                            12:45 PM · Baguio terminal
+                                            {formatTime(trip.arrival_time)} ·{' '}
+                                            {trip.to}
                                         </p>
                                     </div>
                                 </div>
@@ -158,28 +216,32 @@ export default function SelectSeat() {
                                                         >
                                                             {rowIndex + 1}
                                                         </span>
+                                                    ) : seat === undefined ? (
+                                                        <span
+                                                            key={`empty-${rowIndex}-${seatIndex}`}
+                                                            className="h-10 w-11"
+                                                            aria-hidden="true"
+                                                        />
                                                     ) : (
                                                         <button
                                                             key={seat}
                                                             type="button"
-                                                            disabled={occupiedSeats.has(
+                                                            disabled={occupiedSeats.includes(
                                                                 seat,
                                                             )}
                                                             aria-pressed={
                                                                 selectedSeat ===
                                                                 seat
                                                             }
-                                                            aria-label={`Seat ${seat}${occupiedSeats.has(seat) ? ', occupied' : ''}`}
-                                                            onClick={() => {
-                                                                setSelectedSeat(
+                                                            aria-label={`Seat ${seat}${occupiedSeats.includes(seat) ? ', occupied' : ''}`}
+                                                            onClick={() =>
+                                                                setData(
+                                                                    'seat_number',
                                                                     seat,
-                                                                );
-                                                                setConfirmed(
-                                                                    false,
-                                                                );
-                                                            }}
+                                                                )
+                                                            }
                                                             className={`flex h-10 w-11 flex-col items-center justify-center rounded-lg border text-[10px] font-semibold transition ${
-                                                                occupiedSeats.has(
+                                                                occupiedSeats.includes(
                                                                     seat,
                                                                 )
                                                                     ? 'cursor-not-allowed border-slate-200 bg-slate-200 text-slate-400'
@@ -207,12 +269,16 @@ export default function SelectSeat() {
                                 </div>
                             </section>
 
-                            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                            <form
+                                onSubmit={submitReservation}
+                                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+                            >
                                 <h2 className="text-sm font-semibold text-slate-900">
                                     Passenger details
                                 </h2>
                                 <p className="mt-1 text-xs text-slate-500">
-                                    Your information is only used for this demo.
+                                    We will email updates to {auth.user.email}.
+                                    New reservations need employee approval.
                                 </p>
                                 <div className="mt-5 space-y-4">
                                     <label className="block">
@@ -222,17 +288,19 @@ export default function SelectSeat() {
                                         <input
                                             className={inputClass}
                                             type="text"
+                                            name="passenger_name"
+                                            value={data.passenger_name}
+                                            onChange={(event) =>
+                                                setData(
+                                                    'passenger_name',
+                                                    event.target.value,
+                                                )
+                                            }
                                             placeholder="Passenger name"
+                                            required
                                         />
-                                    </label>
-                                    <label className="block">
-                                        <span className="mb-1.5 block text-xs font-medium text-slate-600">
-                                            Email address
-                                        </span>
-                                        <input
-                                            className={inputClass}
-                                            type="email"
-                                            placeholder="you@example.com"
+                                        <InputError
+                                            message={errors.passenger_name}
                                         />
                                     </label>
                                     <label className="block">
@@ -242,49 +310,44 @@ export default function SelectSeat() {
                                         <input
                                             className={inputClass}
                                             type="tel"
+                                            name="phone"
+                                            value={data.phone}
+                                            onChange={(event) =>
+                                                setData(
+                                                    'phone',
+                                                    event.target.value,
+                                                )
+                                            }
                                             placeholder="+63 9XX XXX XXXX"
+                                            required
                                         />
+                                        <InputError message={errors.phone} />
                                     </label>
                                 </div>
+                                <InputError message={errors.seat_number} />
                                 <div className="mt-5 rounded-xl bg-slate-50 p-4">
                                     <div className="flex justify-between text-xs text-slate-500">
                                         <span>Seat fare</span>
-                                        <span>₱520</span>
-                                    </div>
-                                    <div className="mt-2 flex justify-between text-xs text-slate-500">
-                                        <span>Service fee</span>
-                                        <span>₱25</span>
+                                        <span>{formatCurrency(trip.fare)}</span>
                                     </div>
                                     <div className="mt-3 flex justify-between border-t border-slate-200 pt-3 text-sm font-semibold text-slate-900">
-                                        <span>Total</span>
-                                        <span>₱545</span>
+                                        <span>Payable to operator</span>
+                                        <span>{formatCurrency(trip.fare)}</span>
                                     </div>
                                 </div>
                                 <button
-                                    type="button"
-                                    disabled={selectedSeat === null}
-                                    onClick={() => setConfirmed(true)}
+                                    type="submit"
+                                    disabled={
+                                        selectedSeat === null || processing
+                                    }
                                     className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#16775b] px-4 text-sm font-semibold text-white transition hover:bg-[#12664d] disabled:cursor-not-allowed disabled:bg-slate-300"
                                 >
-                                    Review selection
-                                    <ArrowRight className="size-4" />
+                                    {processing
+                                        ? 'Reserving seat…'
+                                        : 'Confirm reservation'}
                                 </button>
-                                {confirmed && selectedSeat !== null && (
-                                    <p
-                                        role="status"
-                                        className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-800"
-                                    >
-                                        Seat {selectedSeat} selected. This
-                                        preview does not save a reservation.
-                                    </p>
-                                )}
-                            </section>
+                            </form>
                         </div>
-                        <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs leading-5 text-amber-900">
-                            Demo only: sample trip details and seat availability
-                            are shown. No reservation or payment will be
-                            created.
-                        </p>
                     </div>
 
                     <aside className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
@@ -292,21 +355,21 @@ export default function SelectSeat() {
                             Your trip
                         </p>
                         <h2 className="mt-2 text-lg font-semibold text-slate-900">
-                            Manila <span className="text-slate-300">→</span>{' '}
-                            Baguio
+                            {trip.from}{' '}
+                            <span className="text-slate-300">→</span> {trip.to}
                         </h2>
                         <p className="mt-1 text-xs text-slate-500">
-                            Saturday, December 12 · 1 passenger
+                            {formatDate(trip.departure_date)} · 1 passenger
                         </p>
                         <div className="my-5 space-y-4 border-y border-slate-100 py-5">
                             <div className="flex gap-3">
                                 <span className="mt-1.5 size-2 rounded-full bg-emerald-500" />
                                 <div>
                                     <p className="text-xs font-semibold text-slate-800">
-                                        7:00 AM
+                                        {formatTime(trip.departure_time)}
                                     </p>
                                     <p className="mt-0.5 text-xs text-slate-500">
-                                        Manila · Cubao terminal
+                                        {trip.from}
                                     </p>
                                 </div>
                             </div>
@@ -315,10 +378,10 @@ export default function SelectSeat() {
                                 <span className="mt-1.5 size-2 rounded-full bg-[#153b34]" />
                                 <div>
                                     <p className="text-xs font-semibold text-slate-800">
-                                        12:45 PM
+                                        {formatTime(trip.arrival_time)}
                                     </p>
                                     <p className="mt-0.5 text-xs text-slate-500">
-                                        Baguio · Central terminal
+                                        {trip.to}
                                     </p>
                                 </div>
                             </div>
