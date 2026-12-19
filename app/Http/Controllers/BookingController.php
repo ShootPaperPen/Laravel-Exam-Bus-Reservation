@@ -8,7 +8,6 @@ use App\Models\Route as BusRoute;
 use App\Models\Schedule;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +24,6 @@ class BookingController extends Controller
             'from' => ['nullable', 'string', 'max:255'],
             'to' => ['nullable', 'string', 'max:255'],
             'date' => ['nullable', 'date_format:Y-m-d'],
-            'trip' => ['nullable', 'integer', 'exists:schedules,schedule_id'],
         ]);
 
         $routes = BusRoute::query()
@@ -70,41 +68,6 @@ class BookingController extends Controller
                 'available_seats' => $schedule->available_seats,
             ]);
 
-        // If a specific trip is selected, include its seat map data
-        $selectedTrip = null;
-        if ($filters['trip'] ?? null) {
-            $schedule = Schedule::query()
-                ->with(['bus', 'route'])
-                ->whereKey((int) $filters['trip'])
-                ->first();
-
-            if ($schedule) {
-                $occupiedSeats = Reservation::query()
-                    ->where('schedule_id', $schedule->schedule_id)
-                    ->whereIn('status', ['pending', 'confirmed'])
-                    ->pluck('seat_number');
-
-                $selectedTrip = [
-                    'schedule_id' => $schedule->schedule_id,
-                    'bus_number' => $schedule->bus->bus_number,
-                    'driver_name' => $schedule->bus->driver_name,
-                    'from' => $schedule->route->departure_location,
-                    'to' => $schedule->route->destination,
-                    'departure_date' => $schedule->departure_date,
-                    'departure_time' => substr($schedule->departure_time, 0, 5),
-                    'arrival_time' => Carbon::parse($schedule->departure_date)
-                        ->setTimeFromTimeString($schedule->departure_time)
-                        ->addHours($schedule->route->duration)
-                        ->format('H:i'),
-                    'duration' => $schedule->route->duration,
-                    'fare' => $schedule->fare,
-                    'available_seats' => $schedule->available_seats,
-                    'seating_capacity' => $schedule->bus->seating_capacity,
-                    'occupied_seats' => $occupiedSeats,
-                ];
-            }
-        }
-
         return Inertia::render('booking/search', [
             'trips' => $schedules,
             'departures' => $routes->pluck('departure_location')->unique()->values(),
@@ -113,36 +76,50 @@ class BookingController extends Controller
                 'from' => $filters['from'] ?? '',
                 'to' => $filters['to'] ?? '',
                 'date' => $filters['date'] ?? '',
-                'trip' => $filters['trip'] ?? null,
             ],
-            'selectedTrip' => $selectedTrip,
         ]);
     }
 
-    public function seatMapData(Request $request, int $schedule): JsonResponse
+    public function seats(Request $request): Response
     {
-        $scheduleModel = Schedule::query()
+        $validated = $request->validate([
+            'trip' => ['required', 'integer', 'exists:schedules,schedule_id'],
+        ]);
+
+        $schedule = Schedule::query()
             ->with(['bus', 'route'])
-            ->whereKey($schedule)
+            ->whereKey((int) $validated['trip'])
             ->firstOrFail();
 
+        abort_if($schedule->available_seats < 1, 404);
         abort_if(
-            $scheduleModel->departure_date < today()->toDateString()
-                || ($scheduleModel->departure_date === today()->toDateString()
-                    && $scheduleModel->departure_time < now()->format('H:i:s')),
+            $schedule->departure_date < today()->toDateString()
+                || ($schedule->departure_date === today()->toDateString()
+                    && $schedule->departure_time < now()->format('H:i:s')),
             404
         );
 
-        $occupiedSeats = Reservation::query()
-            ->where('schedule_id', $scheduleModel->schedule_id)
-            ->whereIn('status', ['pending', 'confirmed'])
-            ->pluck('seat_number');
-
-        return response()->json([
-            'occupied_seats' => $occupiedSeats,
-            'seating_capacity' => $scheduleModel->bus->seating_capacity,
-            'available_seats' => $scheduleModel->available_seats,
-            'fare' => $scheduleModel->fare,
+        return Inertia::render('booking/seats', [
+            'trip' => [
+                'schedule_id' => $schedule->schedule_id,
+                'bus_number' => $schedule->bus->bus_number,
+                'driver_name' => $schedule->bus->driver_name,
+                'from' => $schedule->route->departure_location,
+                'to' => $schedule->route->destination,
+                'departure_date' => $schedule->departure_date,
+                'departure_time' => substr($schedule->departure_time, 0, 5),
+                'arrival_time' => Carbon::parse($schedule->departure_date)
+                    ->setTimeFromTimeString($schedule->departure_time)
+                    ->addHours($schedule->route->duration)
+                    ->format('H:i'),
+                'duration' => $schedule->route->duration,
+                'fare' => $schedule->fare,
+                'available_seats' => $schedule->available_seats,
+                'seating_capacity' => $schedule->bus->seating_capacity,
+            ],
+            'occupiedSeats' => Reservation::query()
+                ->where('schedule_id', $schedule->schedule_id)
+                ->pluck('seat_number'),
         ]);
     }
 

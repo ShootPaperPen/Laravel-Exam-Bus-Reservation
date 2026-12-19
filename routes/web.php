@@ -12,16 +12,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 Route::get('/booking', [BookingController::class, 'index'])->name('booking.index');
-Route::get('/booking/schedules/{schedule}/seats', [BookingController::class, 'seatMapData'])
+Route::get('/booking/seats', [BookingController::class, 'seats'])
     ->middleware(['auth', 'verified', 'role:customer'])
-    ->name('booking.seat-map-data');
-// Legacy redirect for old /booking/seats?trip=X links
-Route::get('/booking/seats', function (Request $request) {
-    $trip = $request->query('trip');
-    return redirect()->route('booking.index', ['trip' => $trip]);
-});
+    ->name('booking.seats');
 Route::post('/booking', [BookingController::class, 'store'])
-    ->middleware(['auth', 'verified', 'role:customer'])
+    ->middleware(['auth', 'verified', 'role:customer', 'throttle:10,1'])
     ->name('booking.store');
 
 Route::prefix('admin')

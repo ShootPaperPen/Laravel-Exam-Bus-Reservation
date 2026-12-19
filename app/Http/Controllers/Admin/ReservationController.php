@@ -34,11 +34,49 @@ class ReservationController extends Controller
     {
         return Inertia::render('admin/new-reservation', [
             'schedules' => Schedule::query()
-                ->with(['bus:id,bus_number,seating_capacity', 'route:route_id,route_name'])
+                ->with([
+                    'bus:bus_id,bus_number,seating_capacity',
+                    'route:route_id,route_name,duration',
+                ])
                 ->where('departure_date', '>=', today())
                 ->orderBy('departure_date')
                 ->orderBy('departure_time')
-                ->get(['schedule_id', 'departure_date', 'departure_time', 'bus_id', 'route_id', 'available_seats']),
+                ->get([
+                    'schedule_id',
+                    'departure_date',
+                    'departure_time',
+                    'bus_id',
+                    'route_id',
+                    'available_seats',
+                    'fare',
+                ])
+                ->map(function ($schedule) {
+                    $departure = \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time);
+                    $arrival = $departure->copy()->addHours($schedule->route->duration ?? 0);
+
+                    return [
+                        'schedule_id' => $schedule->schedule_id,
+                        'departure_date' => $schedule->departure_date,
+                        'departure_time' => substr($schedule->departure_time, 0, 5),
+                        'arrival_time' => $arrival->format('H:i'),
+                        'duration' => $schedule->route->duration ?? 0,
+                        'fare' => $schedule->fare,
+                        'available_seats' => $schedule->available_seats,
+                        'bus' => $schedule->bus
+                            ? [
+                                'bus_number' => $schedule->bus->bus_number,
+                                'seating_capacity' => $schedule->bus->seating_capacity,
+                            ]
+                            : null,
+                        'route' => $schedule->route
+                            ? [
+                                'route_name' => $schedule->route->route_name,
+                            ]
+                            : null,
+                    ];
+                })
+                ->values()
+                ->all(),
         ]);
     }
 

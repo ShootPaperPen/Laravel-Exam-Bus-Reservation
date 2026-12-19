@@ -33,9 +33,9 @@ type Schedule = {
     route_id: number;
     departure_date: string;
     departure_time: string;
-    arrival_time: string;
-    duration: number;
-    fare: number | string;
+    arrival_time?: string;
+    duration?: number;
+    fare?: number | string;
     available_seats: number;
     bus: {
         bus_number: number;
@@ -202,7 +202,7 @@ export default function NewReservation({ schedules }: Props) {
                                             </div>
                                             <div className="flex min-w-[92px] flex-col items-center text-slate-400">
                                                 <span className="text-[10px]">
-                                                    {formatDuration(schedule.duration)}
+                                                    {formatDuration(schedule.duration ?? 0)}
                                                 </span>
                                                 <span className="relative mt-2 h-px w-full bg-slate-200">
                                                     <ArrowRight className="absolute -top-2 -right-0.5 size-4 bg-white text-primary" />
@@ -210,7 +210,7 @@ export default function NewReservation({ schedules }: Props) {
                                             </div>
                                             <div>
                                                 <p className="text-xl font-semibold tracking-tight text-slate-900">
-                                                    {schedule.arrival_time}
+                                                    {schedule.arrival_time ?? '—'}
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">Arrival</p>
                                             </div>
@@ -218,7 +218,7 @@ export default function NewReservation({ schedules }: Props) {
                                         <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 lg:min-w-[180px] lg:flex-col lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
                                             <div className="lg:text-right">
                                                 <p className="text-lg font-bold text-slate-900">
-                                                    {formatCurrency(Number(schedule.fare))}
+                                                    {formatCurrency(Number(schedule.fare ?? 0))}
                                                 </p>
                                                 <p className="mt-1 text-[11px] text-slate-500">
                                                     {schedule.available_seats} seats left
@@ -314,7 +314,7 @@ export default function NewReservation({ schedules }: Props) {
                                                 <div className="flex justify-between">
                                                     <dt className="text-slate-500">Duration</dt>
                                                     <dd className="font-medium text-slate-900">
-                                                        {formatDuration(selectedSchedule.duration)}
+                                                        {formatDuration(selectedSchedule.duration ?? 0)}
                                                     </dd>
                                                 </div>
                                                 <div className="flex justify-between border-t border-slate-100 pt-3">

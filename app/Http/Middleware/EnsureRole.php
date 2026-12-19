@@ -14,7 +14,7 @@ class EnsureRole
         $user = $request->user();
 
         abort_unless(
-            $user instanceof User && in_array($user->role->value, $roles, true),
+            $user instanceof User && in_array($user->role?->value, $roles, true),
             403,
         );
 
