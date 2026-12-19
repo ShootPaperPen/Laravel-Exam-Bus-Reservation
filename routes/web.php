@@ -25,20 +25,25 @@ Route::prefix('admin')
         Route::get('manage-buses', [BusController::class, 'index'])->name('admin.manage-buses.index');
         Route::post('manage-buses', [BusController::class, 'store'])->name('admin.manage-buses.store');
         Route::patch('manage-buses/{bus}', [BusController::class, 'update'])->name('admin.manage-buses.update');
+        Route::delete('manage-buses/{bus}', [BusController::class, 'destroy'])->name('admin.manage-buses.destroy');
 
         Route::get('manage-routes', [RouteController::class, 'index'])->name('admin.manage-routes.index');
         Route::post('manage-routes', [RouteController::class, 'store'])->name('admin.manage-routes.store');
         Route::patch('manage-routes/{route}', [RouteController::class, 'update'])->name('admin.manage-routes.update');
+        Route::delete('manage-routes/{route}', [RouteController::class, 'destroy'])->name('admin.manage-routes.destroy');
 
         Route::get('manage-schedules', [ScheduleController::class, 'index'])->name('admin.manage-schedules.index');
         Route::post('manage-schedules', [ScheduleController::class, 'store'])->name('admin.manage-schedules.store');
         Route::patch('manage-schedules/{schedule}', [ScheduleController::class, 'update'])->name('admin.manage-schedules.update');
+        Route::delete('manage-schedules/{schedule}', [ScheduleController::class, 'destroy'])->name('admin.manage-schedules.destroy');
 
         Route::get('manage-reservations', [ReservationController::class, 'index'])->name('admin.manage-reservations.index');
         Route::get('manage-reservations/create', [ReservationController::class, 'create'])->name('admin.manage-reservations.create');
         Route::post('manage-reservations', [ReservationController::class, 'store'])->name('admin.manage-reservations.store');
         Route::patch('manage-reservations/{reservation}', [ReservationController::class, 'update'])->name('admin.manage-reservations.update');
         Route::patch('manage-reservations/{reservation}/approve', [ReservationController::class, 'approve'])->name('admin.manage-reservations.approve');
+        Route::patch('manage-reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('admin.manage-reservations.cancel');
+        Route::delete('manage-reservations/{reservation}', [ReservationController::class, 'destroy'])->name('admin.manage-reservations.destroy');
         Route::get('schedules/{schedule}/seats', [ReservationController::class, 'seatMapData'])->name('admin.schedules.seat-map-data');
     });
 
@@ -48,6 +53,14 @@ Route::prefix('admin')
         Route::get('users', [UserController::class, 'index'])->name('admin.users.index');
         Route::post('users', [UserController::class, 'store'])->name('admin.users.store');
         Route::patch('users/{user}', [UserController::class, 'update'])->name('admin.users.update');
+        Route::delete('users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
+        Route::post('users/{user}/restore', [UserController::class, 'restore'])->name('admin.users.restore');
+
+        Route::post('manage-buses/{bus}/restore', [BusController::class, 'restore'])->name('admin.manage-buses.restore');
+        Route::post('manage-routes/{route}/restore', [RouteController::class, 'restore'])->name('admin.manage-routes.restore');
+        Route::post('manage-schedules/{schedule}/restore', [ScheduleController::class, 'restore'])->name('admin.manage-schedules.restore');
+        Route::post('manage-reservations/{reservation}/restore', [ReservationController::class, 'restore'])->name('admin.manage-reservations.restore');
+
         Route::get('logs', [AuditLogController::class, 'index'])->name('admin.logs.index');
     });
 

@@ -167,6 +167,7 @@ class BookingController extends Controller
             $seatIsTaken = Reservation::query()
                 ->where('schedule_id', $schedule->schedule_id)
                 ->where('seat_number', $validated['seat_number'])
+                ->whereIn('status', ['pending', 'confirmed'])
                 ->exists();
 
             if ($seatIsTaken) {

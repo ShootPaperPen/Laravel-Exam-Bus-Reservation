@@ -15,8 +15,13 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $trashed = [];
+        if ($request->user()->role?->value === 'admin') {
+            $trashed = User::onlyTrashed()->orderBy('name')->get(['id', 'name', 'email', 'role', 'deleted_at'])->toArray();
+        }
+
         return Inertia::render('admin/users', [
             'users' => User::query()
                 ->orderBy('name')
@@ -32,6 +37,7 @@ class UserController extends Controller
                 fn (UserRole $role) => ['value' => $role->value, 'label' => ucfirst($role->value)],
                 UserRole::cases(),
             ),
+            'trashedUsers' => $trashed,
         ]);
     }
 
@@ -39,7 +45,7 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
             'role' => ['required', Rule::enum(UserRole::class)],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
@@ -59,7 +65,7 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)->withoutTrashed()],
             'role' => ['required', Rule::enum(UserRole::class)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
@@ -72,7 +78,7 @@ class UserController extends Controller
             ]);
         }
 
-        if ($user->role === UserRole::Admin && $newRole !== UserRole::Admin && User::where('role', UserRole::Admin->value)->count() === 1) {
+        if ($user->role === UserRole::Admin && $newRole !== UserRole::Admin && User::where('role', UserRole::Admin->value)->whereNull('deleted_at')->count() === 1) {
             throw ValidationException::withMessages([
                 'role' => 'The system must keep at least one administrator.',
             ]);
@@ -91,5 +97,35 @@ class UserController extends Controller
         $user->save();
 
         return back()->with('success', 'User updated successfully.');
+    }
+
+    public function destroy(User $user, Request $request): RedirectResponse
+    {
+        $currentUser = $request->user();
+
+        if ($user->is($currentUser)) {
+            return back()->with('error', 'You cannot delete your own account.');
+        }
+
+        if ($user->role === UserRole::Admin && User::where('role', UserRole::Admin->value)->whereNull('deleted_at')->count() === 1) {
+            return back()->with('error', 'The system must keep at least one administrator.');
+        }
+
+        $user->delete();
+
+        return back()->with('success', 'User moved to trash.');
+    }
+
+    public function restore(Request $request, int $user_id): RedirectResponse
+    {
+        $user = User::withTrashed()->findOrFail($user_id);
+
+        if (User::where('email', $user->email)->whereNull('deleted_at')->exists()) {
+            return back()->with('error', 'Cannot restore: an active user already uses this email.');
+        }
+
+        $user->restore();
+
+        return back()->with('success', 'User restored successfully.');
     }
 }

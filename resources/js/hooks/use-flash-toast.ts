@@ -1,19 +1,32 @@
-import { router } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import type { FlashToast } from '@/types/ui';
 
 export function useFlashToast(): void {
+    const flash = usePage().props.flash as
+        | { error?: string | null; success?: string | null; toast?: FlashToast | null }
+        | undefined;
+
     useEffect(() => {
-        return router.on('flash', (event) => {
-            const flash = (event as CustomEvent).detail?.flash;
-            const data = flash?.toast as FlashToast | undefined;
+        if (!flash) {
+            return;
+        }
 
-            if (!data) {
-                return;
-            }
+        // Plain Inertia flash strings (e.g. back()->with('error', ...)).
+        if (flash.error) {
+            toast.error(flash.error);
+            return;
+        }
 
-            toast[data.type](data.message);
-        });
-    }, []);
+        if (flash.success) {
+            toast.success(flash.success);
+            return;
+        }
+
+        // Structured flash toast object (flash.toast).
+        if (flash.toast?.message) {
+            toast[flash.toast.type](flash.toast.message);
+        }
+    }, [flash]);
 }

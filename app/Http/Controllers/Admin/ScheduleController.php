@@ -14,8 +14,13 @@ use Inertia\Response;
 
 class ScheduleController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $trashed = [];
+        if ($request->user()->role?->value === 'admin') {
+            $trashed = Schedule::onlyTrashed()->orderBy('departure_date')->get(['schedule_id', 'departure_date', 'deleted_at'])->toArray();
+        }
+
         $schedules = Schedule::get();
         $buses = Bus::get(['bus_id', 'bus_number']);
         $routes = Route::get(['route_id', 'route_name']);
@@ -26,6 +31,7 @@ class ScheduleController extends Controller
                 'schedules' => $schedules,
                 'buses' => $buses,
                 'routes' => $routes,
+                'trashedSchedules' => $trashed,
             ]
         );
     }
@@ -87,5 +93,29 @@ class ScheduleController extends Controller
         $schedule->update($validated);
 
         return back()->with('success', 'Schedule updated successfully.');
+    }
+
+    public function destroy(Schedule $schedule): RedirectResponse
+    {
+        if ($schedule->reservations()->whereIn('status', ['pending', 'confirmed'])->exists()) {
+            return back()->with('error', 'Cannot delete schedule: it has pending or confirmed reservations. Cancel or complete them first.');
+        }
+
+        $schedule->delete();
+
+        return back()->with('success', 'Schedule moved to trash.');
+    }
+
+    public function restore(Request $request, int $schedule_id): RedirectResponse
+    {
+        $schedule = Schedule::withTrashed()->findOrFail($schedule_id);
+
+        if ($schedule->bus->trashed() || $schedule->route->trashed()) {
+            return back()->with('error', 'Cannot restore schedule: its bus or route has been deleted.');
+        }
+
+        $schedule->restore();
+
+        return back()->with('success', 'Schedule restored successfully.');
     }
 }

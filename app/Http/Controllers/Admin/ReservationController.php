@@ -16,8 +16,17 @@ use Inertia\Response;
 
 class ReservationController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $trashed = [];
+        if ($request->user()->role?->value === 'admin') {
+            $trashed = Reservation::onlyTrashed()
+                ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
+                ->latest('deleted_at')
+                ->get(['reservation_id', 'schedule_id', 'passenger_name', 'seat_number', 'reservation_date', 'status', 'deleted_at'])
+                ->toArray();
+        }
+
         return Inertia::render('admin/reservation', [
             'reservations' => Reservation::query()
                 ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
@@ -27,6 +36,7 @@ class ReservationController extends Controller
                 ->orderBy('departure_date')
                 ->orderBy('departure_time')
                 ->get(['schedule_id', 'departure_date', 'departure_time']),
+            'trashedReservations' => $trashed,
         ]);
     }
 
@@ -95,7 +105,9 @@ class ReservationController extends Controller
             $validated['status'] = 'pending';
         }
 
-        DB::transaction(function () use ($validated) {
+        $message = 'Reservation created as pending approval.';
+
+        DB::transaction(function () use ($validated, &$message) {
             $schedule = Schedule::query()
                 ->with('bus')
                 ->lockForUpdate()
@@ -117,21 +129,30 @@ class ReservationController extends Controller
             if (Reservation::query()
                 ->where('schedule_id', $schedule->schedule_id)
                 ->where('seat_number', $validated['seat_number'])
+                ->whereIn('status', ['pending', 'confirmed'])
                 ->exists()) {
                 throw ValidationException::withMessages([
                     'seat_number' => 'That seat has already been reserved.',
                 ]);
             }
 
-            Reservation::create([
+            $reservation = Reservation::create([
                 ...$validated,
                 'reservation_date' => today(),
                 'status' => $validated['status'] ?? 'pending',
             ]);
             $schedule->decrement('available_seats');
+
+            $status = $reservation->status instanceof \BackedEnum
+                ? $reservation->status->value
+                : (string) $reservation->status;
+
+            if (strtolower($status) === 'confirmed') {
+                $message = 'Reservation created and confirmed.';
+            }
         });
 
-        return back()->with('success', 'Reservation created and marked pending approval.');
+        return back()->with('success', $message);
     }
 
     public function update(Request $request, Reservation $reservation): RedirectResponse
@@ -160,6 +181,7 @@ class ReservationController extends Controller
                 ->where('schedule_id', $schedule->schedule_id)
                 ->where('seat_number', $validated['seat_number'])
                 ->where('reservation_id', '!=', $reservation->getKey())
+                ->whereIn('status', ['pending', 'confirmed'])
                 ->exists()) {
                 throw ValidationException::withMessages([
                     'seat_number' => 'That seat has already been reserved.',
@@ -170,6 +192,82 @@ class ReservationController extends Controller
         });
 
         return back()->with('success', 'Reservation updated successfully.');
+    }
+
+    public function cancel(Reservation $reservation): RedirectResponse
+    {
+        if ($reservation->status === 'cancelled') {
+            return back()->with('error', 'Reservation is already cancelled.');
+        }
+
+        DB::transaction(function () use ($reservation) {
+            $reservation = Reservation::query()
+                ->with('schedule')
+                ->lockForUpdate()
+                ->whereKey($reservation->getKey())
+                ->firstOrFail();
+
+            if ($reservation->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'status' => 'Reservation is already cancelled.',
+                ]);
+            }
+
+            $reservation->update(['status' => 'cancelled']);
+            $reservation->schedule->increment('available_seats');
+        });
+
+        return back()->with('success', 'Reservation cancelled and seat released.');
+    }
+
+    public function destroy(Reservation $reservation): RedirectResponse
+    {
+        DB::transaction(function () use ($reservation) {
+            $reservation = Reservation::query()
+                ->with('schedule')
+                ->lockForUpdate()
+                ->whereKey($reservation->getKey())
+                ->firstOrFail();
+
+            if (in_array($reservation->status, ['pending', 'confirmed'])) {
+                $reservation->schedule->increment('available_seats');
+            }
+
+            $reservation->delete();
+        });
+
+        return back()->with('success', 'Reservation moved to trash.');
+    }
+
+    public function restore(Request $request, int $reservation_id): RedirectResponse
+    {
+        $reservation = Reservation::withTrashed()->with('schedule')->findOrFail($reservation_id);
+
+        if ($reservation->schedule->trashed()) {
+            return back()->with('error', 'Cannot restore: the schedule has been deleted.');
+        }
+
+        if (in_array($reservation->status, ['pending', 'confirmed'])) {
+            $conflict = Reservation::query()
+                ->where('schedule_id', $reservation->schedule_id)
+                ->where('seat_number', $reservation->seat_number)
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->exists();
+
+            if ($conflict) {
+                return back()->with('error', 'Cannot restore: that seat is already taken by another active reservation.');
+            }
+
+            if ($reservation->schedule->available_seats < 1) {
+                return back()->with('error', 'Cannot restore: no available seats on this schedule.');
+            }
+
+            $reservation->schedule->decrement('available_seats');
+        }
+
+        $reservation->restore();
+
+        return back()->with('success', 'Reservation restored successfully.');
     }
 
     public function approve(Reservation $reservation): RedirectResponse

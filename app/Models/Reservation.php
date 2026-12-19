@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $reservation_id
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Reservation extends Model
 {
-    use Auditable;
+    use Auditable, SoftDeletes;
 
     protected $table = 'reservations';
 
@@ -41,12 +42,12 @@ class Reservation extends Model
     /** @return BelongsTo<Schedule, $this> */
     public function schedule(): BelongsTo
     {
-        return $this->belongsTo(Schedule::class, 'schedule_id', 'schedule_id');
+        return $this->belongsTo(Schedule::class, 'schedule_id', 'schedule_id')->withTrashed();
     }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 }

@@ -11,10 +11,16 @@ use Inertia\Response;
 
 class RouteController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $trashed = [];
+        if ($request->user()->role?->value === 'admin') {
+            $trashed = Route::onlyTrashed()->orderBy('route_name')->get(['route_id', 'route_name', 'deleted_at'])->toArray();
+        }
+
         return Inertia::render('admin/route', [
             'routes' => Route::query()->orderBy('route_name')->get(),
+            'trashedRoutes' => $trashed,
         ]);
     }
 
@@ -30,6 +36,26 @@ class RouteController extends Controller
         $route->update($this->validatedRoute($request));
 
         return back()->with('success', 'Route updated successfully.');
+    }
+
+    public function destroy(Route $route): RedirectResponse
+    {
+        if ($route->schedules()->exists()) {
+            return back()->with('error', 'Cannot delete route: it has associated schedules. Remove or reassign schedules first.');
+        }
+
+        $route->delete();
+
+        return back()->with('success', 'Route moved to trash.');
+    }
+
+    public function restore(Request $request, int $route_id): RedirectResponse
+    {
+        $route = Route::withTrashed()->findOrFail($route_id);
+
+        $route->restore();
+
+        return back()->with('success', 'Route restored successfully.');
     }
 
     /**

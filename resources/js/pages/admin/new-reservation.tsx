@@ -153,9 +153,222 @@ export default function NewReservation({ schedules }: Props) {
                     <Breadcrumb current>New</Breadcrumb>
                 </Breadcrumbs>
 
-                <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(340px,0.85fr)]">
-                    {/* Left: Schedule Selection Cards */}
-                    <section className="space-y-4">
+                {selectedSchedule ? (
+                    <>
+                        <Button variant="outline" onClick={() => setSelectedScheduleId(null)}>
+                            ← Back to schedules
+                        </Button>
+                        <div className="grid gap-5 lg:grid-cols-3 w-full">
+                            <div className="space-y-4">
+                                <AdminPanel
+                                    title="01 / SCHEDULE"
+                                    description="Confirm the departure details."
+                                    className="h-full"
+                                >
+                                    <dl className="grid gap-3 text-sm">
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Route</dt>
+                                            <dd className="font-medium text-slate-900">{selectedSchedule.route.route_name}</dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Bus</dt>
+                                            <dd className="font-medium text-slate-900">Bus {selectedSchedule.bus.bus_number}</dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Date</dt>
+                                            <dd className="font-medium text-slate-900">
+                                                {dateToString(new Date(`${selectedSchedule.departure_date}T00:00:00`))}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Departure → Arrival</dt>
+                                            <dd className="font-medium text-slate-900">
+                                                {selectedSchedule.departure_time} → {selectedSchedule.arrival_time}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <dt className="text-slate-500">Duration</dt>
+                                            <dd className="font-medium text-slate-900">
+                                                {formatDuration(selectedSchedule.duration ?? 0)}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between border-t border-slate-100 pt-3">
+                                            <dt className="text-slate-500">Available seats</dt>
+                                            <dd className="font-medium text-slate-900">
+                                                {selectedSchedule.available_seats} of {selectedSchedule.bus.seating_capacity}
+                                            </dd>
+                                        </div>
+                                    </dl>
+
+                                    <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                                        <ShieldCheck className="size-3.5 shrink-0" />
+                                        <span>Seat locks immediately upon creation. Pending reservations need approval.</span>
+                                    </div>
+                                </AdminPanel>
+                            </div>
+
+                            <div className="space-y-4">
+                                <AdminPanel
+                                    title="02 / PASSENGER"
+                                    description="Enter passenger details for the reservation."
+                                    className="h-full"
+                                >
+                                    <div className="space-y-4">
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">
+                                                Passenger name
+                                            </span>
+                                            <Input
+                                                className={inputClass}
+                                                name="passenger_name"
+                                                value={data.passenger_name}
+                                                onChange={(e) => setData('passenger_name', e.target.value)}
+                                                placeholder="Full name"
+                                                required
+                                            />
+                                            <InputError message={errors.passenger_name} />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">
+                                                Contact information
+                                            </span>
+                                            <Input
+                                                className={inputClass}
+                                                type="tel"
+                                                name="contact_information"
+                                                value={data.contact_information}
+                                                onChange={(e) => setData('contact_information', e.target.value)}
+                                                placeholder="Email or phone number"
+                                                required
+                                            />
+                                            <InputError message={errors.contact_information} />
+                                        </label>
+                                        <label className="block">
+                                            <span className="mb-1.5 block text-xs font-medium text-slate-600">
+                                                Status
+                                            </span>
+                                            <Select value={data.status} onValueChange={(value) => setData('status', value)}>
+                                                <SelectTrigger className={inputClass}>
+                                                    <SelectValue placeholder="Select status" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="pending">Pending (needs approval)</SelectItem>
+                                                    <SelectItem value="confirmed">Confirmed</SelectItem>
+                                                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            <InputError message={errors.status} />
+                                        </label>
+                                    </div>
+                                </AdminPanel>
+                            </div>
+
+                            <div className="space-y-4">
+                                <AdminPanel
+                                    className="h-full bg-[#123a34] text-white"
+                                >
+                                    {/* Header (title/subtitle rendered here to keep contrast on dark bg) */}
+                                    <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6 mb-4">
+                                        <div>
+                                            <h2 className="text-sm font-semibold text-white">03 / SEAT & CONFIRM</h2>
+                                            <p className="mt-1 text-xs text-emerald-100">
+                                                Choose a seat and create the reservation.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        {/* Seat Map */}
+                                        <div className="space-y-3">
+                                            <SeatMap
+                                                seatingCapacity={seatingCapacity}
+                                                occupiedSeats={occupiedSeats}
+                                                selectedSeat={data.seat_number || null}
+                                                onSelect={setSelectedSeat}
+                                                disabled={seatMapLoading || !selectedSchedule}
+                                                loading={seatMapLoading}
+                                            />
+                                        </div>
+
+                                        {/* Seat Summary */}
+                                        <div className="rounded-xl border border-white/10 bg-white/[0.07] p-4 space-y-3">
+                                            <div className="flex justify-between text-xs">
+                                                <dt className="text-white/60">Selected seat</dt>
+                                                <dd className="font-medium text-white">
+                                                    {data.seat_number ? `Seat ${data.seat_number} · ${getSeatPosition(data.seat_number)}` : '—'}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between text-xs border-t border-white/10 pt-3">
+                                                <dt className="text-white/60">Status</dt>
+                                                <dd>
+                                                    <span className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize ring-1 ring-inset">
+                                                        {data.status === 'confirmed' && (
+                                                            <>
+                                                                <UserCheck className="mr-1.5 size-3" />
+                                                                Confirmed
+                                                            </>
+                                                        )}
+                                                        {data.status === 'cancelled' && (
+                                                            <>
+                                                                <X className="mr-1.5 size-3" />
+                                                                Cancelled
+                                                            </>
+                                                        )}
+                                                        {data.status === 'pending' && (
+                                                            <>
+                                                                <span className="mr-1.5 size-3 rounded-full bg-amber-500" />
+                                                                Pending
+                                                            </>
+                                                        )}
+                                                    </span>
+                                                </dd>
+                                            </div>
+                                        </div>
+
+                                        {/* Fare Summary */}
+                                        <div className="rounded-xl border border-white/10 bg-white/[0.07] p-4">
+                                            <div className="flex justify-between text-xs text-white/60">
+                                                <span>Seat fare</span>
+                                                <span>{formatCurrency(Number(selectedSchedule.fare))}</span>
+                                            </div>
+                                            <div className="mt-3 flex justify-between border-t border-white/10 pt-3 text-sm font-semibold text-white">
+                                                <span>Total payable</span>
+                                                <span>{formatCurrency(Number(selectedSchedule.fare))}</span>
+                                            </div>
+                                        </div>
+
+                                        {/* After-reserving count */}
+                                        <div className="flex items-center justify-between text-[11px] text-white/60">
+                                            <span>
+                                                {occupiedSeats.length} occupied · {selectedSchedule.available_seats} seats available
+                                            </span>
+                                        </div>
+
+                                        {/* Submit */}
+                                        <Button
+                                            type="button"
+                                            disabled={data.seat_number === 0 || processing}
+                                            onClick={submitReservation}
+                                            className="h-11 w-full rounded-lg bg-primary text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-slate-400"
+                                        >
+                                            {processing ? (
+                                                <>
+                                                    <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                                    </svg>
+                                                    Creating reservation…
+                                                </>
+                                            ) : (
+                                                `Create reservation for seat ${data.seat_number || 'XX'}`
+                                            )}
+                                        </Button>
+                                    </div>
+                                </AdminPanel>
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <section className="space-y-4 w-full">
                         <div>
                             <p className="mb-1 text-xs font-semibold tracking-[0.14em] text-primary uppercase">
                                 Available departures
@@ -269,241 +482,7 @@ export default function NewReservation({ schedules }: Props) {
                             </p>
                         )}
                     </section>
-
-                    {/* Right: 3-Column Booking Grid */}
-                    {selectedSchedule && (
-                        <div className="xl:col-span-1">
-                            <div className="space-y-5">
-                                {/* Step Indicator */}
-                                <StepIndicator
-                                    currentStep={currentStep}
-                                    steps={adminSteps}
-                                    className="w-full"
-                                />
-
-                                {/* 3-Column Grid */}
-                                <div className="grid gap-4 lg:grid-cols-3">
-                                    {/* 01 / SCHEDULE */}
-                                    <div className="lg:col-span-1 space-y-4">
-                                        <AdminPanel
-                                            title="01 / SCHEDULE"
-                                            description="Confirm the departure details."
-                                            className="h-full"
-                                        >
-                                            <dl className="grid gap-3 text-sm">
-                                                <div className="flex justify-between">
-                                                    <dt className="text-slate-500">Route</dt>
-                                                    <dd className="font-medium text-slate-900">{selectedSchedule.route.route_name}</dd>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <dt className="text-slate-500">Bus</dt>
-                                                    <dd className="font-medium text-slate-900">Bus {selectedSchedule.bus.bus_number}</dd>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <dt className="text-slate-500">Date</dt>
-                                                    <dd className="font-medium text-slate-900">
-                                                        {dateToString(new Date(`${selectedSchedule.departure_date}T00:00:00`))}
-                                                    </dd>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <dt className="text-slate-500">Departure → Arrival</dt>
-                                                    <dd className="font-medium text-slate-900">
-                                                        {selectedSchedule.departure_time} → {selectedSchedule.arrival_time}
-                                                    </dd>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <dt className="text-slate-500">Duration</dt>
-                                                    <dd className="font-medium text-slate-900">
-                                                        {formatDuration(selectedSchedule.duration ?? 0)}
-                                                    </dd>
-                                                </div>
-                                                <div className="flex justify-between border-t border-slate-100 pt-3">
-                                                    <dt className="text-slate-500">Available seats</dt>
-                                                    <dd className="font-medium text-slate-900">
-                                                        {selectedSchedule.available_seats} of {selectedSchedule.bus.seating_capacity}
-                                                    </dd>
-                                                </div>
-                                            </dl>
-
-                                            <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-                                                <ShieldCheck className="size-3.5 shrink-0" />
-                                                <span>Seat locks immediately upon creation. Pending reservations need approval.</span>
-                                            </div>
-                                        </AdminPanel>
-                                    </div>
-
-                                    {/* 02 / PASSENGER */}
-                                    <div className="lg:col-span-1 space-y-4">
-                                        <AdminPanel
-                                            title="02 / PASSENGER"
-                                            description="Enter passenger details for the reservation."
-                                            className="h-full"
-                                        >
-                                            <div className="space-y-4">
-                                                <label className="block">
-                                                    <span className="mb-1.5 block text-xs font-medium text-slate-600">
-                                                        Passenger name
-                                                    </span>
-                                                    <Input
-                                                        className={inputClass}
-                                                        name="passenger_name"
-                                                        value={data.passenger_name}
-                                                        onChange={(e) => setData('passenger_name', e.target.value)}
-                                                        placeholder="Full name"
-                                                        required
-                                                    />
-                                                    <InputError message={errors.passenger_name} />
-                                                </label>
-                                                <label className="block">
-                                                    <span className="mb-1.5 block text-xs font-medium text-slate-600">
-                                                        Contact information
-                                                    </span>
-                                                    <Input
-                                                        className={inputClass}
-                                                        type="tel"
-                                                        name="contact_information"
-                                                        value={data.contact_information}
-                                                        onChange={(e) => setData('contact_information', e.target.value)}
-                                                        placeholder="Email or phone number"
-                                                        required
-                                                    />
-                                                    <InputError message={errors.contact_information} />
-                                                </label>
-                                                <label className="block">
-                                                    <span className="mb-1.5 block text-xs font-medium text-slate-600">
-                                                        Status
-                                                    </span>
-                                                    <Select value={data.status} onValueChange={(value) => setData('status', value)}>
-                                                        <SelectTrigger className={inputClass}>
-                                                            <SelectValue placeholder="Select status" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="pending">Pending (needs approval)</SelectItem>
-                                                            <SelectItem value="confirmed">Confirmed</SelectItem>
-                                                            <SelectItem value="cancelled">Cancelled</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    <InputError message={errors.status} />
-                                                </label>
-                                            </div>
-                                        </AdminPanel>
-                                    </div>
-
-                                    {/* 03 / SEAT & CONFIRM */}
-                                    <div className="lg:col-span-1 space-y-4">
-                                        <AdminPanel
-                                            title="03 / SEAT & CONFIRM"
-                                            description="Choose a seat and create the reservation."
-                                            className="h-full bg-[#123a34] text-white"
-                                        >
-                                            <div className="space-y-4">
-                                                {/* Seat Map */}
-                                                <div className="space-y-3">
-                                                    <div className="flex flex-wrap gap-3 text-[10px] text-white/60">
-                                                        <span className="flex items-center gap-1.5">
-                                                            <span className="size-3 rounded border border-white/20 bg-white/[0.07]" />
-                                                            Available
-                                                        </span>
-                                                        <span className="flex items-center gap-1.5">
-                                                            <span className="size-3 rounded bg-primary" />
-                                                            Selected
-                                                        </span>
-                                                        <span className="flex items-center gap-1.5">
-                                                            <span className="size-3 rounded bg-slate-200" />
-                                                            Occupied
-                                                        </span>
-                                                    </div>
-                                                    <SeatMap
-                                                        seatingCapacity={seatingCapacity}
-                                                        occupiedSeats={occupiedSeats}
-                                                        selectedSeat={data.seat_number || null}
-                                                        onSelect={setSelectedSeat}
-                                                        disabled={seatMapLoading || !selectedSchedule}
-                                                        loading={seatMapLoading}
-                                                    />
-                                                </div>
-
-                                                {/* Seat Summary */}
-                                                <div className="rounded-xl border border-white/10 bg-white/[0.07] p-4 space-y-3">
-                                                    <div className="flex justify-between text-xs">
-                                                        <dt className="text-white/60">Selected seat</dt>
-                                                        <dd className="font-medium text-white">
-                                                            {data.seat_number ? `Seat ${data.seat_number} · ${getSeatPosition(data.seat_number)}` : '—'}
-                                                        </dd>
-                                                    </div>
-                                                    <div className="flex justify-between text-xs border-t border-white/10 pt-3">
-                                                        <dt className="text-white/60">Status</dt>
-                                                        <dd>
-                                                            <span className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize ring-1 ring-inset">
-                                                                {data.status === 'confirmed' && (
-                                                                    <>
-                                                                        <UserCheck className="mr-1.5 size-3" />
-                                                                        Confirmed
-                                                                    </>
-                                                                )}
-                                                                {data.status === 'cancelled' && (
-                                                                    <>
-                                                                        <X className="mr-1.5 size-3" />
-                                                                        Cancelled
-                                                                    </>
-                                                                )}
-                                                                {data.status === 'pending' && (
-                                                                    <>
-                                                                        <span className="mr-1.5 size-3 rounded-full bg-amber-500" />
-                                                                        Pending
-                                                                    </>
-                                                                )}
-                                                            </span>
-                                                        </dd>
-                                                    </div>
-                                                </div>
-
-                                                {/* Fare Summary */}
-                                                <div className="rounded-xl border border-white/10 bg-white/[0.07] p-4">
-                                                    <div className="flex justify-between text-xs text-white/60">
-                                                        <span>Seat fare</span>
-                                                        <span>{formatCurrency(Number(selectedSchedule.fare))}</span>
-                                                    </div>
-                                                    <div className="mt-3 flex justify-between border-t border-white/10 pt-3 text-sm font-semibold text-white">
-                                                        <span>Total payable</span>
-                                                        <span>{formatCurrency(Number(selectedSchedule.fare))}</span>
-                                                    </div>
-                                                </div>
-
-                                                {/* After-reserving count */}
-                                                <div className="flex items-center justify-between text-[11px] text-white/60">
-                                                    <span>
-                                                        {occupiedSeats.length} occupied · {selectedSchedule.available_seats} seats available
-                                                    </span>
-                                                </div>
-
-                                                {/* Submit */}
-                                                <Button
-                                                    type="button"
-                                                    disabled={data.seat_number === 0 || processing}
-                                                    onClick={submitReservation}
-                                                    className="h-11 w-full rounded-lg bg-primary text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-slate-400"
-                                                >
-                                                    {processing ? (
-                                                        <>
-                                                            <svg className="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24">
-                                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                                                            </svg>
-                                                            Creating reservation…
-                                                        </>
-                                                    ) : (
-                                                        `Create reservation for seat ${data.seat_number || 'XX'}`
-                                                    )}
-                                                </Button>
-                                            </div>
-                                        </AdminPanel>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
+                )}
             </AdminPage>
         </>
     );

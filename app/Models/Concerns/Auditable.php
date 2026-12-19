@@ -13,6 +13,10 @@ trait Auditable
         static::created(fn (Model $model) => static::writeAuditLog($model, 'created'));
         static::updated(fn (Model $model) => static::writeAuditLog($model, 'updated'));
         static::deleted(fn (Model $model) => static::writeAuditLog($model, 'deleted'));
+
+        if (method_exists(static::class, 'restored')) {
+            static::restored(fn (Model $model) => static::writeAuditLog($model, 'restored'));
+        }
     }
 
     private static function writeAuditLog(Model $model, string $action): void
@@ -21,6 +25,13 @@ trait Auditable
 
         if ($actorId === null) {
             return;
+        }
+
+        $isForceDeleting = method_exists($model, 'isForceDeleting') && $model->isForceDeleting();
+        $isSoftDeleting = method_exists($model, 'trashed') && $model->trashed();
+
+        if ($action === 'deleted') {
+            $action = $isForceDeleting ? 'deleted' : 'soft_deleted';
         }
 
         $sensitiveFields = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
