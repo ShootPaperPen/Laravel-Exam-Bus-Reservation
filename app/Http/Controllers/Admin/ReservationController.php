@@ -30,6 +30,18 @@ class ReservationController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        return Inertia::render('admin/new-reservation', [
+            'schedules' => Schedule::query()
+                ->with(['bus:id,bus_number,seating_capacity', 'route:route_id,route_name'])
+                ->where('departure_date', '>=', today())
+                ->orderBy('departure_date')
+                ->orderBy('departure_time')
+                ->get(['schedule_id', 'departure_date', 'departure_time', 'bus_id', 'route_id', 'available_seats']),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -37,7 +49,13 @@ class ReservationController extends Controller
             'passenger_name' => ['required', 'string', 'max:255'],
             'contact_information' => ['required', 'string', 'max:255'],
             'seat_number' => ['required', 'integer', 'min:1'],
+            'status' => ['sometimes', 'string', 'in:pending,confirmed,cancelled'],
         ]);
+
+        // Admin-created reservations default to pending, only admins can set confirmed
+        if (!in_array($validated['status'] ?? 'pending', ['pending', 'confirmed', 'cancelled'])) {
+            $validated['status'] = 'pending';
+        }
 
         DB::transaction(function () use ($validated) {
             $schedule = Schedule::query()
@@ -70,7 +88,7 @@ class ReservationController extends Controller
             Reservation::create([
                 ...$validated,
                 'reservation_date' => today(),
-                'status' => 'pending',
+                'status' => $validated['status'] ?? 'pending',
             ]);
             $schedule->decrement('available_seats');
         });
@@ -146,5 +164,20 @@ class ReservationController extends Controller
                 ? 'Reservation approved and customer notified.'
                 : 'Reservation approved.',
         );
+    }
+
+    public function seatMapData(Request $request, Schedule $schedule): \Illuminate\Http\JsonResponse
+    {
+        $schedule->load('bus');
+        $occupiedSeats = Reservation::query()
+            ->where('schedule_id', $schedule->schedule_id)
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->pluck('seat_number')
+            ->toArray();
+
+        return response()->json([
+            'seating_capacity' => $schedule->bus->seating_capacity,
+            'occupied_seats' => $occupiedSeats,
+        ]);
     }
 }

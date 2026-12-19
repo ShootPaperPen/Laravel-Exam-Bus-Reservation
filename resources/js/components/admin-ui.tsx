@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { Link } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
 
 type AdminPageProps = {
@@ -137,5 +138,33 @@ export function StatusPill({ status }: { status: string }) {
         >
             {status}
         </span>
+    );
+}
+
+type BreadcrumbItemProps = {
+    href?: string;
+    current?: boolean;
+    children: ReactNode;
+};
+
+export function Breadcrumbs({ children }: { children: ReactNode }) {
+    return <nav className="mb-6" aria-label="Breadcrumb">{children}</nav>;
+}
+
+export function Breadcrumb({ href, current, children }: BreadcrumbItemProps) {
+    if (current) {
+        return (
+            <span className="flex items-center gap-2 text-xs text-slate-500">
+                {children}
+            </span>
+        );
+    }
+    return (
+        <Link
+            href={href}
+            className="flex items-center gap-2 text-xs text-slate-500 hover:text-primary transition"
+        >
+            {children}
+        </Link>
     );
 }

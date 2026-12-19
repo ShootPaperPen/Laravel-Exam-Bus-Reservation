@@ -12,9 +12,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 Route::get('/booking', [BookingController::class, 'index'])->name('booking.index');
-Route::get('/booking/seats', [BookingController::class, 'seats'])
+Route::get('/booking/schedules/{schedule}/seats', [BookingController::class, 'seatMapData'])
     ->middleware(['auth', 'verified', 'role:customer'])
-    ->name('booking.seats');
+    ->name('booking.seat-map-data');
+// Legacy redirect for old /booking/seats?trip=X links
+Route::get('/booking/seats', function (Request $request) {
+    $trip = $request->query('trip');
+    return redirect()->route('booking.index', ['trip' => $trip]);
+});
 Route::post('/booking', [BookingController::class, 'store'])
     ->middleware(['auth', 'verified', 'role:customer'])
     ->name('booking.store');
@@ -35,9 +40,11 @@ Route::prefix('admin')
         Route::patch('manage-schedules/{schedule}', [ScheduleController::class, 'update'])->name('admin.manage-schedules.update');
 
         Route::get('manage-reservations', [ReservationController::class, 'index'])->name('admin.manage-reservations.index');
+        Route::get('manage-reservations/create', [ReservationController::class, 'create'])->name('admin.manage-reservations.create');
         Route::post('manage-reservations', [ReservationController::class, 'store'])->name('admin.manage-reservations.store');
         Route::patch('manage-reservations/{reservation}', [ReservationController::class, 'update'])->name('admin.manage-reservations.update');
         Route::patch('manage-reservations/{reservation}/approve', [ReservationController::class, 'approve'])->name('admin.manage-reservations.approve');
+        Route::get('schedules/{schedule}/seats', [ReservationController::class, 'seatMapData'])->name('admin.schedules.seat-map-data');
     });
 
 Route::prefix('admin')
