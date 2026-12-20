@@ -16,35 +16,60 @@ class ScheduleController extends Controller
 {
     public function index(Request $request): Response
     {
-        $trashed = [];
+        $search    = $request->string('search')->trim()->value();
+        $sort      = in_array($request->input('sort'), ['departure_date', 'departure_time', 'available_seats', 'fare']) ? $request->input('sort') : 'departure_date';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+
+        $trashedSchedules = [];
         if ($request->user()->role?->value === 'admin') {
-            $trashed = Schedule::onlyTrashed()->orderBy('departure_date')->get(['schedule_id', 'departure_date', 'deleted_at'])->toArray();
+            $trashedSchedules = Schedule::onlyTrashed()->orderBy('departure_date')->get(['schedule_id', 'departure_date', 'deleted_at'])->toArray();
         }
 
-        $schedules = Schedule::get();
-        $buses = Bus::get(['bus_id', 'bus_number']);
+        $schedules = Schedule::query()
+            ->with(['bus:bus_id,bus_number', 'route:route_id,route_name'])
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('departure_date', 'like', "%{$search}%")
+                        ->orWhereHas('bus', fn ($q) => $q->where('bus_number', 'like', "%{$search}%"))
+                        ->orWhereHas('route', fn ($q) => $q->where('route_name', 'like', "%{$search}%"));
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->through(fn ($s) => [
+                'schedule_id'    => $s->schedule_id,
+                'bus_id'         => $s->bus_id,
+                'route_id'       => $s->route_id,
+                'departure_date' => $s->departure_date,
+                'departure_time' => $s->departure_time,
+                'available_seats'=> $s->available_seats,
+                'fare'           => $s->fare,
+                'bus'            => $s->bus   ? ['bus_number'  => $s->bus->bus_number]   : null,
+                'route'          => $s->route ? ['route_name'  => $s->route->route_name] : null,
+            ])
+            ->withQueryString();
+
+        $buses  = Bus::get(['bus_id', 'bus_number']);
         $routes = Route::get(['route_id', 'route_name']);
 
-        return Inertia::render(
-            'admin/schedule',
-            [
-                'schedules' => $schedules,
-                'buses' => $buses,
-                'routes' => $routes,
-                'trashedSchedules' => $trashed,
-            ]
-        );
+        $filters = [
+            'search' => $search, 
+            'sort' => $sort, 
+            'direction' => $direction
+        ];
+
+        return Inertia::render('admin/schedule', compact('schedules', 'buses', 'routes', 'trashedSchedules', 'filters'));
     }
 
     public function store(Request $request): RedirectResponse
     {
         $newSchedule = $request->validate([
-            'bus_id' => ['required', 'integer', 'exists:buses,bus_id'],
-            'route_id' => ['required', 'integer', 'exists:routes,route_id'],
+            'bus_id'         => ['required', 'integer', 'exists:buses,bus_id'],
+            'route_id'       => ['required', 'integer', 'exists:routes,route_id'],
             'departure_date' => ['required', 'date'],
             'departure_time' => ['required', 'date_format:H:i'],
-            'available_seats' => ['required', 'integer', 'min:1'],
-            'fare' => ['required', 'numeric', 'min:0'],
+            'available_seats'=> ['required', 'integer', 'min:1'],
+            'fare'           => ['required', 'numeric', 'min:0'],
         ]);
 
         $bus = Bus::query()->whereKey((int) $newSchedule['bus_id'])->firstOrFail();
@@ -63,12 +88,12 @@ class ScheduleController extends Controller
     public function update(Request $request, Schedule $schedule): RedirectResponse
     {
         $validated = $request->validate([
-            'bus_id' => ['required', 'integer', 'exists:buses,bus_id'],
-            'route_id' => ['required', 'integer', 'exists:routes,route_id'],
+            'bus_id'         => ['required', 'integer', 'exists:buses,bus_id'],
+            'route_id'       => ['required', 'integer', 'exists:routes,route_id'],
             'departure_date' => ['required', 'date'],
             'departure_time' => ['required', 'date_format:H:i'],
-            'available_seats' => ['required', 'integer', 'min:0'],
-            'fare' => ['required', 'numeric', 'min:0'],
+            'available_seats'=> ['required', 'integer', 'min:0'],
+            'fare'           => ['required', 'numeric', 'min:0'],
         ]);
 
         $bus = Bus::query()->whereKey((int) $validated['bus_id'])->firstOrFail();

@@ -5,15 +5,18 @@ import {
     AdminPage,
     AdminPanel,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SelectNative } from '@/components/ui/select';
 import { store } from '@/actions/App/Http/Controllers/Admin/ScheduleController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface ScheduleObject {
     schedule_id: number;
@@ -23,6 +26,8 @@ interface ScheduleObject {
     departure_time: string;
     available_seats: number;
     fare: number | string;
+    bus?: { bus_number: number } | null;
+    route?: { route_name: string } | null;
 }
 
 interface BusObject {
@@ -41,15 +46,37 @@ interface TrashedScheduleObject {
     deleted_at: string;
 }
 
+interface PaginatedResult<Schedule> {
+    data: Schedule[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
 interface Props {
-    schedules?: ScheduleObject[];
+    schedules?: PaginatedResult<ScheduleObject>;
     buses?: BusObject[];
     routes?: RouteObject[];
     trashedSchedules?: TrashedScheduleObject[];
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
 }
+
+const emptyPaginated: PaginatedResult<ScheduleObject> = {
+    data: [], total: 0, current_page: 1, last_page: 1, from: null, to: null, links: [],
+};
 
 const inputClass =
     'h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none focus-visible:ring-primary/20';
+
+const SORT_OPTIONS = [
+    { value: 'departure_date', label: 'Date' },
+    { value: 'departure_time', label: 'Time' },
+    { value: 'available_seats', label: 'Seats' },
+    { value: 'fare', label: 'Fare' },
+];
 
 function formatDate(value: string) {
     return new Date(`${value}T00:00:00`).toLocaleDateString('en', {
@@ -79,27 +106,40 @@ function formatDeletedAt(value: string) {
     });
 }
 
-function findBusName(buses: BusObject[], busId: number) {
-    return buses.find((b) => b.bus_id === busId)?.bus_number;
-}
-
-function findRouteName(routes: RouteObject[], routeId: number) {
-    return routes.find((r) => r.route_id === routeId)?.route_name;
-}
-
 export default function Schedule({
-    schedules = [],
+    schedules = emptyPaginated,
     buses = [],
     routes = [],
     trashedSchedules = [],
+    filters = { search: '', sort: 'departure_date', direction: 'asc' },
 }: Props) {
     const { auth } = usePage().props;
     const isAdmin = auth?.user?.role === 'admin';
 
     const [activeTab, setActiveTab] = useState<'active' | 'trashed'>('active');
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
     const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; scheduleId: number | null }>({ open: false, scheduleId: null });
     const [restoreDialog, setRestoreDialog] = useState<{ open: boolean; scheduleId: number | null }>({ open: false, scheduleId: null });
     const [processingAction, setProcessingAction] = useState<{ type: 'delete' | 'restore'; id: number } | null>(null);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/manage-schedules', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/manage-schedules', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
 
     const handleDelete = () => {
         if (!deleteDialog.scheduleId) return;
@@ -133,39 +173,46 @@ export default function Schedule({
                 action={
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
                         <CalendarDays className="size-3.5" />
-                        {(schedules?.length ?? 0)} scheduled trips
+                        {schedules.total} scheduled trips
                     </span>
                 }
             >
                 <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,0.8fr)]">
                     <AdminPanel
-                        title={isAdmin ? "" : "Upcoming departures"}
-                        description={isAdmin ? "" : "Departure times and seat availability."}
+                        title={isAdmin ? '' : 'Upcoming departures'}
+                        description={isAdmin ? '' : 'Departure times and seat availability.'}
                         bodyClassName="px-0 pb-0"
                     >
                         {isAdmin && (
                             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 sm:px-6">
                                 <button
                                     onClick={() => setActiveTab('active')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'active'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'active' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
-                                    Active ({schedules.length})
+                                    Active ({schedules.total})
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('trashed')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'trashed'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'trashed' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
                                     Trashed ({trashedSchedules.length})
                                 </button>
                             </div>
+                        )}
+
+                        {activeTab === 'active' && (
+                            <TableControls
+                                search={search}
+                                onSearch={setSearch}
+                                sortOptions={SORT_OPTIONS}
+                                sort={sort}
+                                direction={direction}
+                                onSort={handleSort}
+                            />
                         )}
 
                         <TableShell>
@@ -180,8 +227,8 @@ export default function Schedule({
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {activeTab === 'active' ? (
-                                    schedules.length ? (
-                                        schedules.map((schedule) => (
+                                    schedules.data.length ? (
+                                        schedules.data.map((schedule) => (
                                             <tr key={schedule.schedule_id} className="text-slate-600">
                                                 <TableCell>
                                                     <span className="font-semibold text-slate-900">
@@ -189,10 +236,10 @@ export default function Schedule({
                                                     </span>
                                                 </TableCell>
                                                 <TableCell>
-                                                    Bus {findBusName(buses, schedule.bus_id) ?? '—'}
+                                                    Bus {schedule.bus?.bus_number ?? schedule.bus_id}
                                                 </TableCell>
                                                 <TableCell>
-                                                    {findRouteName(routes, schedule.route_id) ?? '—'}
+                                                    {schedule.route?.route_name ?? `Route ${schedule.route_id}`}
                                                 </TableCell>
                                                 <TableCell>
                                                     <span className="font-medium text-slate-800">
@@ -221,20 +268,20 @@ export default function Schedule({
                                                             method="patch"
                                                             className="mt-3 min-w-64 space-y-3"
                                                         >
-                                                            <select name="bus_id" defaultValue={schedule.bus_id} className={inputClass} required>
+                                                            <SelectNative name="bus_id" defaultValue={schedule.bus_id} className={inputClass} required>
                                                                 {buses.map((bus) => (
                                                                     <option key={bus.bus_id} value={bus.bus_id}>
                                                                         Bus {bus.bus_number}
                                                                     </option>
                                                                 ))}
-                                                            </select>
-                                                            <select name="route_id" defaultValue={schedule.route_id} className={inputClass} required>
+                                                            </SelectNative>
+                                                            <SelectNative name="route_id" defaultValue={schedule.route_id} className={inputClass} required>
                                                                 {routes.map((route) => (
                                                                     <option key={route.route_id} value={route.route_id}>
                                                                         {route.route_name}
                                                                     </option>
                                                                 ))}
-                                                            </select>
+                                                            </SelectNative>
                                                             <Input className={inputClass} name="departure_date" type="date" defaultValue={schedule.departure_date} required />
                                                             <Input className={inputClass} name="departure_time" type="time" defaultValue={schedule.departure_time.slice(0, 5)} required />
                                                             <Input className={inputClass} name="available_seats" type="number" min="0" defaultValue={schedule.available_seats} required />
@@ -257,7 +304,7 @@ export default function Schedule({
                                     ) : (
                                         <tr>
                                             <td colSpan={7} className="px-6 py-12 text-center text-sm text-slate-500">
-                                                No trips scheduled yet. Add buses and routes, then create a schedule.
+                                                No trips found.
                                             </td>
                                         </tr>
                                     )
@@ -296,6 +343,17 @@ export default function Schedule({
                                 )}
                             </tbody>
                         </TableShell>
+
+                        {activeTab === 'active' && (
+                            <Pagination
+                                links={schedules.links}
+                                currentPage={schedules.current_page}
+                                lastPage={schedules.last_page}
+                                total={schedules.total}
+                                from={schedules.from}
+                                to={schedules.to}
+                            />
+                        )}
                     </AdminPanel>
 
                     <AdminPanel title="Create a schedule" description="Choose a bus, route, and departure time.">
@@ -304,22 +362,22 @@ export default function Schedule({
                                 <>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="bus_id">Bus</Label>
-                                        <select id="bus_id" name="bus_id" required defaultValue="" className={inputClass}>
+                                        <SelectNative id="bus_id" name="bus_id" required defaultValue="" className={inputClass}>
                                             <option value="" disabled>Select a bus</option>
                                             {buses.map((bus) => (
                                                 <option key={bus.bus_id} value={bus.bus_id}>Bus {bus.bus_number}</option>
                                             ))}
-                                        </select>
+                                        </SelectNative>
                                         <InputError message={errors.bus_id} />
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="route_id">Route</Label>
-                                        <select id="route_id" name="route_id" required defaultValue="" className={inputClass}>
+                                        <SelectNative id="route_id" name="route_id" required defaultValue="" className={inputClass}>
                                             <option value="" disabled>Select a route</option>
                                             {routes.map((route) => (
                                                 <option key={route.route_id} value={route.route_id}>{route.route_name}</option>
                                             ))}
-                                        </select>
+                                        </SelectNative>
                                         <InputError message={errors.route_id} />
                                     </div>
                                     <div className="grid grid-cols-2 gap-3">

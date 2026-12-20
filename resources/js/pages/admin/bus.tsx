@@ -5,15 +5,17 @@ import {
     AdminPage,
     AdminPanel,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { store } from '@/actions/App/Http/Controllers/Admin/BusController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface BusObject {
     bus_id: number;
@@ -41,26 +43,34 @@ interface TrashedBusObject {
     deleted_at: string;
 }
 
-interface Props {
-    buses?: BusObject[];
-    trashedBuses?: TrashedBusObject[];
+interface PaginatedResult<Bus> {
+    data: Bus[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: { url: string | null; label: string; active: boolean }[];
 }
+
+interface Props {
+    buses?: PaginatedResult<BusObject>;
+    trashedBuses?: TrashedBusObject[];
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
+}
+
+const emptyPaginated: PaginatedResult<BusObject> = {
+    data: [], total: 0, current_page: 1, last_page: 1, from: null, to: null, links: [],
+};
 
 const inputClass =
     'h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none focus-visible:ring-primary/20';
 
-function formatDateTime(value: string) {
-    return new Date(value).toLocaleString('en', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-}
-
-function toDateTimeLocal(value: string) {
-    return value.replace(' ', 'T').slice(0, 16);
-}
+const SORT_OPTIONS = [
+    { value: 'bus_number', label: 'Bus number' },
+    { value: 'driver_name', label: 'Driver' },
+    { value: 'seating_capacity', label: 'Capacity' },
+];
 
 function formatDeletedAt(value: string) {
     return new Date(value).toLocaleString('en', {
@@ -97,17 +107,37 @@ function getRouteDisplay(bus: BusObject) {
             </>
         );
     }
-    return <span className="text-slate-400 italic">Unassigned</span>;
+    return <span className="italic text-slate-400">Unassigned</span>;
 }
 
-export default function Bus({ buses = [], trashedBuses = [] }: Props) {
+export default function Bus({ buses = emptyPaginated, trashedBuses = [], filters = { search: '', sort: 'bus_number', direction: 'asc' } }: Props) {
     const { auth } = usePage().props;
     const isAdmin = auth?.user?.role === 'admin';
 
     const [activeTab, setActiveTab] = useState<'active' | 'trashed'>('active');
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
     const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; busId: number | null }>({ open: false, busId: null });
     const [restoreDialog, setRestoreDialog] = useState<{ open: boolean; busId: number | null }>({ open: false, busId: null });
     const [processingAction, setProcessingAction] = useState<{ type: 'delete' | 'restore'; id: number } | null>(null);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/manage-buses', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/manage-buses', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
 
     const handleDelete = () => {
         if (!deleteDialog.busId) return;
@@ -141,35 +171,31 @@ export default function Bus({ buses = [], trashedBuses = [] }: Props) {
                 action={
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
                         <BusFront className="size-3.5" />
-                        {(buses?.length ?? 0)}{' '}
-                        {(buses?.length ?? 0) === 1 ? 'vehicle' : 'vehicles'}
+                        {buses.total}{' '}
+                        {buses.total === 1 ? 'vehicle' : 'vehicles'}
                     </span>
                 }
             >
                 <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,0.8fr)]">
                     <AdminPanel
-                        title={isAdmin ? "" : "Your buses"}
-                        description={isAdmin ? "" : "Fleet details and assigned drivers."}
+                        title={isAdmin ? '' : 'Your buses'}
+                        description={isAdmin ? '' : 'Fleet details and assigned drivers.'}
                         bodyClassName="px-0 pb-0"
                     >
                         {isAdmin && (
                             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 sm:px-6">
                                 <button
                                     onClick={() => setActiveTab('active')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'active'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'active' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
-                                    Active ({buses.length})
+                                    Active ({buses.total})
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('trashed')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'trashed'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'trashed' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
                                     Trashed ({trashedBuses.length})
@@ -177,23 +203,30 @@ export default function Bus({ buses = [], trashedBuses = [] }: Props) {
                             </div>
                         )}
 
+                        {activeTab === 'active' && (
+                            <TableControls
+                                search={search}
+                                onSearch={setSearch}
+                                sortOptions={SORT_OPTIONS}
+                                sort={sort}
+                                direction={direction}
+                                onSort={handleSort}
+                            />
+                        )}
+
                         <TableShell>
                             <TableHead>
                                 <th className="px-5 py-3.5 sm:px-6">Bus</th>
                                 <th className="px-5 py-3.5 sm:px-6">Driver</th>
                                 <th className="px-5 py-3.5 sm:px-6">Route</th>
-                                <th className="px-5 py-3.5 sm:px-6">
-                                    Capacity
-                                </th>
-                                <th className="px-5 py-3.5 sm:px-6">
-                                    Next departure
-                                </th>
+                                <th className="px-5 py-3.5 sm:px-6">Capacity</th>
+                                <th className="px-5 py-3.5 sm:px-6">Next departure</th>
                                 <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {activeTab === 'active' ? (
-                                    buses.length ? (
-                                        buses.map((bus) => (
+                                    buses.data.length ? (
+                                        buses.data.map((bus) => (
                                             <tr key={bus.bus_id} className="text-slate-600">
                                                 <TableCell>
                                                     <span className="font-semibold text-slate-900">
@@ -238,7 +271,7 @@ export default function Bus({ buses = [], trashedBuses = [] }: Props) {
                                     ) : (
                                         <tr>
                                             <td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-500">
-                                                No buses added yet. Use the form to add your first vehicle.
+                                                No buses found.
                                             </td>
                                         </tr>
                                     )
@@ -277,6 +310,17 @@ export default function Bus({ buses = [], trashedBuses = [] }: Props) {
                                 )}
                             </tbody>
                         </TableShell>
+
+                        {activeTab === 'active' && (
+                            <Pagination
+                                links={buses.links}
+                                currentPage={buses.current_page}
+                                lastPage={buses.last_page}
+                                total={buses.total}
+                                from={buses.from}
+                                to={buses.to}
+                            />
+                        )}
                     </AdminPanel>
 
                     <AdminPanel title="Add a bus" description="Enter the vehicle and driver information.">

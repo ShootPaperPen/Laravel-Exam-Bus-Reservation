@@ -16,9 +16,13 @@ class BusController extends Controller
 {
     public function index(Request $request): Response
     {
-        $trashed = [];
+        $search = $request->string('search')->trim()->value();
+        $sort = in_array($request->input('sort'), ['bus_number', 'driver_name', 'seating_capacity']) ? $request->input('sort') : 'bus_number';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+
+        $trashedBuses = [];
         if ($request->user()->role?->value === 'admin') {
-            $trashed = Bus::onlyTrashed()->orderBy('bus_number')->get(['bus_id', 'bus_number', 'deleted_at'])->toArray();
+            $trashedBuses = Bus::onlyTrashed()->orderBy('bus_number')->get(['bus_id', 'bus_number', 'deleted_at'])->toArray();
         }
 
         $buses = Bus::query()
@@ -29,13 +33,38 @@ class BusController extends Controller
                     ->orderBy('departure_date')
                     ->orderBy('departure_time');
             }])
-            ->orderBy('bus_number')
-            ->get();
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('bus_number', 'like', "%{$search}%")
+                        ->orWhere('driver_name', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->through(fn (Bus $bus) => [
+                'bus_id'          => $bus->bus_id,
+                'bus_number'      => $bus->bus_number,
+                'seating_capacity'=> $bus->seating_capacity,
+                'driver_name'     => $bus->driver_name,
+                'next_schedule'   => $bus->nextSchedule ? [
+                    'route' => $bus->nextSchedule->route ? [
+                        'route_name'        => $bus->nextSchedule->route->route_name,
+                        'departure_location'=> $bus->nextSchedule->route->departure_location,
+                        'destination'       => $bus->nextSchedule->route->destination,
+                    ] : null,
+                    'departure_date' => $bus->nextSchedule->departure_date,
+                    'departure_time' => $bus->nextSchedule->departure_time,
+                ] : null,
+            ])
+            ->withQueryString();
 
-        return Inertia::render('admin/bus', [
-            'buses' => $buses,
-            'trashedBuses' => $trashed,
-        ]);
+        $filters = [
+            'search' => $search, 
+            'sort' => $sort, 
+            'direction' => $direction
+        ];
+
+        return Inertia::render('admin/bus', compact('buses', 'trashedBuses', 'filters'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -103,13 +132,13 @@ class BusController extends Controller
     private function validatedBus(Request $request, ?Bus $bus = null): array
     {
         return $request->validate([
-            'bus_number' => ['required', 'integer', 'min:1', Rule::unique('buses', 'bus_number')->ignore($bus?->bus_id, 'bus_id')->withoutTrashed()],
+            'bus_number'       => ['required', 'integer', 'min:1', Rule::unique('buses', 'bus_number')->ignore($bus?->bus_id, 'bus_id')->withoutTrashed()],
             'seating_capacity' => ['required', 'integer', 'min:1'],
-            'driver_name' => ['required', 'string', 'max:255'],
-            'departure_location' => ['nullable', 'string', 'max:255'],
-            'destination' => ['nullable', 'string', 'max:255'],
-            'departure_time' => ['nullable', 'date'],
-            'arrival_time' => ['nullable', 'date'],
+            'driver_name'      => ['required', 'string', 'max:255'],
+            'departure_location'=> ['nullable', 'string', 'max:255'],
+            'destination'      => ['nullable', 'string', 'max:255'],
+            'departure_time'   => ['nullable', 'date'],
+            'arrival_time'     => ['nullable', 'date'],
         ]);
     }
 }

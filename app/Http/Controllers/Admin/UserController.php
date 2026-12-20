@@ -17,44 +17,59 @@ class UserController extends Controller
 {
     public function index(Request $request): Response
     {
+        $search    = $request->string('search')->trim()->value();
+        $sort      = in_array($request->input('sort'), ['name', 'email', 'role', 'created_at']) ? $request->input('sort') : 'name';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+
         $trashed = [];
         if ($request->user()->role?->value === 'admin') {
             $trashed = User::onlyTrashed()->orderBy('name')->get(['id', 'name', 'email', 'role', 'deleted_at'])->toArray();
         }
 
+        $users = User::query()
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%")
+                        ->orWhere('role', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->through(fn (User $user) => [
+                'id'         => $user->id,
+                'name'       => $user->name,
+                'email'      => $user->email,
+                'role'       => $user->role->value,
+                'created_at' => $user->created_at,
+            ])
+            ->withQueryString();
+
         return Inertia::render('admin/users', [
-            'users' => User::query()
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'created_at'])
-                ->map(fn (User $user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'role' => $user->role->value,
-                    'created_at' => $user->created_at,
-                ]),
-            'roles' => array_map(
+            'users'       => $users,
+            'roles'       => array_map(
                 fn (UserRole $role) => ['value' => $role->value, 'label' => ucfirst($role->value)],
                 UserRole::cases(),
             ),
-            'trashedUsers' => $trashed,
+            'trashedUsers'=> $trashed,
+            'filters'     => ['search' => $search, 'sort' => $sort, 'direction' => $direction],
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'name'     => ['required', 'string', 'max:255'],
+            'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
+            'role'     => ['required', Rule::enum(UserRole::class)],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
         User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'role' => $validated['role'],
-            'password' => Hash::make($validated['password']),
+            'name'              => $validated['name'],
+            'email'             => $validated['email'],
+            'role'              => $validated['role'],
+            'password'          => Hash::make($validated['password']),
             'email_verified_at' => now(),
         ]);
 
@@ -64,9 +79,9 @@ class UserController extends Controller
     public function update(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)->withoutTrashed()],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'name'     => ['required', 'string', 'max:255'],
+            'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)->withoutTrashed()],
+            'role'     => ['required', Rule::enum(UserRole::class)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
@@ -85,9 +100,9 @@ class UserController extends Controller
         }
 
         $user->fill([
-            'name' => $validated['name'],
+            'name'  => $validated['name'],
             'email' => $validated['email'],
-            'role' => $newRole,
+            'role'  => $newRole,
         ]);
 
         if ($validated['password'] ?? null) {

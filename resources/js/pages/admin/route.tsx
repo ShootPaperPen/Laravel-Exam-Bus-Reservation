@@ -5,15 +5,17 @@ import {
     AdminPage,
     AdminPanel,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { store } from '@/actions/App/Http/Controllers/Admin/RouteController';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface RouteObject {
     route_id: number;
@@ -30,13 +32,36 @@ interface TrashedRouteObject {
     deleted_at: string;
 }
 
-interface Props {
-    routes?: RouteObject[];
-    trashedRoutes?: TrashedRouteObject[];
+interface PaginatedResult<Route> {
+    data: Route[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: { url: string | null; label: string; active: boolean }[];
 }
+
+interface Props {
+    routes?: PaginatedResult<RouteObject>;
+    trashedRoutes?: TrashedRouteObject[];
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
+}
+
+const emptyPaginated: PaginatedResult<RouteObject> = {
+    data: [], total: 0, current_page: 1, last_page: 1, from: null, to: null, links: [],
+};
 
 const inputClass =
     'h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none focus-visible:ring-primary/20';
+
+const SORT_OPTIONS = [
+    { value: 'route_name', label: 'Route name' },
+    { value: 'departure_location', label: 'From' },
+    { value: 'destination', label: 'To' },
+    { value: 'distance', label: 'Distance' },
+    { value: 'duration', label: 'Duration' },
+];
 
 function formatDeletedAt(value: string) {
     return new Date(value).toLocaleString('en', {
@@ -48,14 +73,34 @@ function formatDeletedAt(value: string) {
     });
 }
 
-export default function Route({ routes = [], trashedRoutes = [] }: Props) {
+export default function Route({ routes = emptyPaginated, trashedRoutes = [], filters = { search: '', sort: 'route_name', direction: 'asc' } }: Props) {
     const { auth } = usePage().props;
     const isAdmin = auth?.user?.role === 'admin';
 
     const [activeTab, setActiveTab] = useState<'active' | 'trashed'>('active');
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
     const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; routeId: number | null }>({ open: false, routeId: null });
     const [restoreDialog, setRestoreDialog] = useState<{ open: boolean; routeId: number | null }>({ open: false, routeId: null });
     const [processingAction, setProcessingAction] = useState<{ type: 'delete' | 'restore'; id: number } | null>(null);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/manage-routes', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/manage-routes', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
 
     const handleDelete = () => {
         if (!deleteDialog.routeId) return;
@@ -89,35 +134,31 @@ export default function Route({ routes = [], trashedRoutes = [] }: Props) {
                 action={
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
                         <RouteIcon className="size-3.5" />
-                        {(routes?.length ?? 0)}{' '}
-                        {(routes?.length ?? 0) === 1 ? 'route' : 'routes'}
+                        {routes.total}{' '}
+                        {routes.total === 1 ? 'route' : 'routes'}
                     </span>
                 }
             >
                 <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,0.8fr)]">
                     <AdminPanel
-                        title={isAdmin ? "" : "Available routes"}
-                        description={isAdmin ? "" : "Origin, destination, and estimated trip details."}
+                        title={isAdmin ? '' : 'Available routes'}
+                        description={isAdmin ? '' : 'Origin, destination, and estimated trip details.'}
                         bodyClassName="px-0 pb-0"
                     >
                         {isAdmin && (
                             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 sm:px-6">
                                 <button
                                     onClick={() => setActiveTab('active')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'active'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'active' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
-                                    Active ({routes.length})
+                                    Active ({routes.total})
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('trashed')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'trashed'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'trashed' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
                                     Trashed ({trashedRoutes.length})
@@ -125,22 +166,29 @@ export default function Route({ routes = [], trashedRoutes = [] }: Props) {
                             </div>
                         )}
 
+                        {activeTab === 'active' && (
+                            <TableControls
+                                search={search}
+                                onSearch={setSearch}
+                                sortOptions={SORT_OPTIONS}
+                                sort={sort}
+                                direction={direction}
+                                onSort={handleSort}
+                            />
+                        )}
+
                         <TableShell>
                             <TableHead>
                                 <th className="px-5 py-3.5 sm:px-6">Route</th>
                                 <th className="px-5 py-3.5 sm:px-6">Journey</th>
-                                <th className="px-5 py-3.5 sm:px-6">
-                                    Distance
-                                </th>
-                                <th className="px-5 py-3.5 sm:px-6">
-                                    Duration
-                                </th>
+                                <th className="px-5 py-3.5 sm:px-6">Distance</th>
+                                <th className="px-5 py-3.5 sm:px-6">Duration</th>
                                 <th className="px-5 py-3.5 sm:px-6">Actions</th>
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {activeTab === 'active' ? (
-                                    routes.length ? (
-                                        routes.map((route) => (
+                                    routes.data.length ? (
+                                        routes.data.map((route) => (
                                             <tr key={route.route_id} className="text-slate-600">
                                                 <TableCell>
                                                     <span className="font-semibold text-slate-900">
@@ -192,7 +240,7 @@ export default function Route({ routes = [], trashedRoutes = [] }: Props) {
                                     ) : (
                                         <tr>
                                             <td colSpan={5} className="px-6 py-12 text-center text-sm text-slate-500">
-                                                No routes have been added yet.
+                                                No routes found.
                                             </td>
                                         </tr>
                                     )
@@ -230,6 +278,17 @@ export default function Route({ routes = [], trashedRoutes = [] }: Props) {
                                 )}
                             </tbody>
                         </TableShell>
+
+                        {activeTab === 'active' && (
+                            <Pagination
+                                links={routes.links}
+                                currentPage={routes.current_page}
+                                lastPage={routes.last_page}
+                                total={routes.total}
+                                from={routes.from}
+                                to={routes.to}
+                            />
+                        )}
                     </AdminPanel>
 
                     <AdminPanel title="Create a route" description="Add a new path to your network.">
@@ -237,24 +296,9 @@ export default function Route({ routes = [], trashedRoutes = [] }: Props) {
                             {({ processing, errors }) => (
                                 <>
                                     {[
-                                        {
-                                            id: 'route_name',
-                                            label: 'Route name',
-                                            placeholder: 'e.g. North Express',
-                                            type: 'text',
-                                        },
-                                        {
-                                            id: 'departure_location',
-                                            label: 'From',
-                                            placeholder: 'Departure city',
-                                            type: 'text',
-                                        },
-                                        {
-                                            id: 'destination',
-                                            label: 'To',
-                                            placeholder: 'Destination city',
-                                            type: 'text',
-                                        },
+                                        { id: 'route_name', label: 'Route name', placeholder: 'e.g. North Express', type: 'text' },
+                                        { id: 'departure_location', label: 'From', placeholder: 'Departure city', type: 'text' },
+                                        { id: 'destination', label: 'To', placeholder: 'Destination city', type: 'text' },
                                     ].map((field) => (
                                         <div key={field.id} className="space-y-1.5">
                                             <Label htmlFor={field.id}>{field.label}</Label>

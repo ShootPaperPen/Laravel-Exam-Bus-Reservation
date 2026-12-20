@@ -5,14 +5,17 @@ import {
     AdminPage,
     AdminPanel,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SelectNative } from '@/components/ui/select';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface UserRecord {
     id: number;
@@ -35,14 +38,36 @@ interface RoleOption {
     label: string;
 }
 
+interface PaginatedResult<User> {
+    data: User[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
 interface Props {
-    users: UserRecord[];
+    users?: PaginatedResult<UserRecord>;
     roles: RoleOption[];
     trashedUsers?: TrashedUserRecord[];
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
 }
+
+const emptyPaginated: PaginatedResult<UserRecord> = {
+    data: [], total: 0, current_page: 1, last_page: 1, from: null, to: null, links: [],
+};
 
 const inputClass =
     'h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none focus-visible:ring-primary/20';
+
+const SORT_OPTIONS = [
+    { value: 'name', label: 'Name' },
+    { value: 'email', label: 'Email' },
+    { value: 'role', label: 'Role' },
+    { value: 'created_at', label: 'Created' },
+];
 
 function formatDeletedAt(value: string) {
     return new Date(value).toLocaleString('en', {
@@ -54,15 +79,35 @@ function formatDeletedAt(value: string) {
     });
 }
 
-export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
+export default function UsersPage({ users = emptyPaginated, roles, trashedUsers = [], filters = { search: '', sort: 'name', direction: 'asc' } }: Props) {
     const { auth } = usePage().props;
     const currentUserId = auth?.user?.id;
     const isAdmin = auth?.user?.role === 'admin';
 
     const [activeTab, setActiveTab] = useState<'active' | 'trashed'>('active');
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
     const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; userId: number | null }>({ open: false, userId: null });
     const [restoreDialog, setRestoreDialog] = useState<{ open: boolean; userId: number | null }>({ open: false, userId: null });
     const [processingAction, setProcessingAction] = useState<{ type: 'delete' | 'restore'; id: number } | null>(null);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/users', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/users', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
 
     const handleDelete = () => {
         if (!deleteDialog.userId) return;
@@ -96,7 +141,7 @@ export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
                 action={
                     <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
                         <Users className="size-3.5" />
-                        {users.length} accounts
+                        {users.total} accounts
                     </span>
                 }
             >
@@ -110,25 +155,32 @@ export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
                             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 sm:px-6">
                                 <button
                                     onClick={() => setActiveTab('active')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'active'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'active' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
-                                    Active ({users.length})
+                                    Active ({users.total})
                                 </button>
                                 <button
                                     onClick={() => setActiveTab('trashed')}
-                                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                        activeTab === 'trashed'
-                                            ? 'bg-primary text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                        activeTab === 'trashed' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
                                     Trashed ({trashedUsers.length})
                                 </button>
                             </div>
+                        )}
+
+                        {activeTab === 'active' && (
+                            <TableControls
+                                search={search}
+                                onSearch={setSearch}
+                                sortOptions={SORT_OPTIONS}
+                                sort={sort}
+                                direction={direction}
+                                onSort={handleSort}
+                            />
                         )}
 
                         <TableShell>
@@ -139,44 +191,52 @@ export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
                             </TableHead>
                             <tbody className="divide-y divide-slate-100">
                                 {activeTab === 'active' ? (
-                                    users.map((user) => (
-                                        <tr key={user.id} className="text-slate-600">
-                                            <TableCell>
-                                                <span className="font-semibold text-slate-900">{user.name}</span>
-                                                <span className="mt-0.5 block text-xs text-slate-400">{user.email}</span>
-                                            </TableCell>
-                                            <TableCell className="capitalize">{user.role}</TableCell>
-                                            <TableCell>
-                                                <details>
-                                                    <summary className="cursor-pointer font-medium text-primary">Edit</summary>
-                                                    <Form action={`/admin/users/${user.id}`} method="patch" className="mt-3 min-w-64 space-y-3">
-                                                        <Input className={inputClass} name="name" defaultValue={user.name} required />
-                                                        <Input className={inputClass} name="email" type="email" defaultValue={user.email} required />
-                                                        <select className={inputClass} name="role" defaultValue={user.role} required>
-                                                            {roles.map((role) => (
-                                                                <option key={role.value} value={role.value}>{role.label}</option>
-                                                            ))}
-                                                        </select>
-                                                        <Input className={inputClass} name="password" type="password" autoComplete="new-password" placeholder="Leave blank to keep password" />
-                                                        <Input className={inputClass} name="password_confirmation" type="password" autoComplete="new-password" placeholder="Confirm new password" />
-                                                        <Button type="submit" size="sm">Save changes</Button>
-                                                    </Form>
-                                                </details>
-                                                {user.id !== currentUserId && (
-                                                    <Button
-                                                        variant="destructive"
-                                                        size="sm"
-                                                        className="mt-2"
-                                                        onClick={() => setDeleteDialog({ open: true, userId: user.id })}
-                                                        disabled={isDeleting(user.id)}
-                                                    >
-                                                        <Trash2 className="mr-1.5 size-3.5" />
-                                                        {isDeleting(user.id) ? 'Deleting…' : 'Delete'}
-                                                    </Button>
-                                                )}
-                                            </TableCell>
+                                    users.data.length ? (
+                                        users.data.map((user) => (
+                                            <tr key={user.id} className="text-slate-600">
+                                                <TableCell>
+                                                    <span className="font-semibold text-slate-900">{user.name}</span>
+                                                    <span className="mt-0.5 block text-xs text-slate-400">{user.email}</span>
+                                                </TableCell>
+                                                <TableCell className="capitalize">{user.role}</TableCell>
+                                                <TableCell>
+                                                    <details>
+                                                        <summary className="cursor-pointer font-medium text-primary">Edit</summary>
+                                                        <Form action={`/admin/users/${user.id}`} method="patch" className="mt-3 min-w-64 space-y-3">
+                                                            <Input className={inputClass} name="name" defaultValue={user.name} required />
+                                                            <Input className={inputClass} name="email" type="email" defaultValue={user.email} required />
+                                                            <SelectNative className={inputClass} name="role" defaultValue={user.role} required>
+                                                                {roles.map((role) => (
+                                                                    <option key={role.value} value={role.value}>{role.label}</option>
+                                                                ))}
+                                                            </SelectNative>
+                                                            <Input className={inputClass} name="password" type="password" autoComplete="new-password" placeholder="Leave blank to keep password" />
+                                                            <Input className={inputClass} name="password_confirmation" type="password" autoComplete="new-password" placeholder="Confirm new password" />
+                                                            <Button type="submit" size="sm">Save changes</Button>
+                                                        </Form>
+                                                    </details>
+                                                    {user.id !== currentUserId && (
+                                                        <Button
+                                                            variant="destructive"
+                                                            size="sm"
+                                                            className="mt-2"
+                                                            onClick={() => setDeleteDialog({ open: true, userId: user.id })}
+                                                            disabled={isDeleting(user.id)}
+                                                        >
+                                                            <Trash2 className="mr-1.5 size-3.5" />
+                                                            {isDeleting(user.id) ? 'Deleting…' : 'Delete'}
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan={3} className="px-6 py-12 text-center text-sm text-slate-500">
+                                                No user accounts found.
+                                            </td>
                                         </tr>
-                                    ))
+                                    )
                                 ) : (
                                     trashedUsers.length ? (
                                         trashedUsers.map((user) => (
@@ -209,15 +269,19 @@ export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
                                         </tr>
                                     )
                                 )}
-                                {!users.length && activeTab === 'active' && (
-                                    <tr>
-                                        <td colSpan={3} className="px-6 py-12 text-center text-sm text-slate-500">
-                                            No user accounts have been created.
-                                        </td>
-                                    </tr>
-                                )}
                             </tbody>
                         </TableShell>
+
+                        {activeTab === 'active' && (
+                            <Pagination
+                                links={users.links}
+                                currentPage={users.current_page}
+                                lastPage={users.last_page}
+                                total={users.total}
+                                from={users.from}
+                                to={users.to}
+                            />
+                        )}
                     </AdminPanel>
 
                     <AdminPanel title="Create an account" description="New public signups are always assigned the Customer role.">
@@ -236,11 +300,11 @@ export default function UsersPage({ users, roles, trashedUsers = [] }: Props) {
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="role">Role</Label>
-                                        <select id="role" className={inputClass} name="role" defaultValue="employee" required>
+                                        <SelectNative id="role" className={inputClass} name="role" defaultValue="employee" required>
                                             {roles.map((role) => (
                                                 <option key={role.value} value={role.value}>{role.label}</option>
                                             ))}
-                                        </select>
+                                        </SelectNative>
                                         <InputError message={errors.role} />
                                     </div>
                                     <div className="space-y-1.5">

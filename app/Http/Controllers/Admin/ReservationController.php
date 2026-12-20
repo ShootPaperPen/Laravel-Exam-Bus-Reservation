@@ -18,26 +18,39 @@ class ReservationController extends Controller
 {
     public function index(Request $request): Response
     {
-        $trashed = [];
+        $search = $request->string('search')->trim()->value();
+        $sort = in_array($request->input('sort'), ['created_at', 'passenger_name', 'reservation_date', 'status']) ? $request->input('sort') : 'created_at';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+
+        $trashedReservations = [];
         if ($request->user()->role?->value === 'admin') {
-            $trashed = Reservation::onlyTrashed()
-                ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
+            $trashedReservations = Reservation::onlyTrashed()
+                ->with(['schedule:schedule_id,route_id,bus_id', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
                 ->latest('deleted_at')
                 ->get(['reservation_id', 'schedule_id', 'passenger_name', 'seat_number', 'reservation_date', 'status', 'deleted_at'])
                 ->toArray();
         }
 
-        return Inertia::render('admin/reservation', [
-            'reservations' => Reservation::query()
-                ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
-                ->latest('created_at')
-                ->get(),
-            'schedules' => Schedule::query()
-                ->orderBy('departure_date')
-                ->orderBy('departure_time')
-                ->get(['schedule_id', 'departure_date', 'departure_time']),
-            'trashedReservations' => $trashed,
-        ]);
+        $reservations = Reservation::query()
+            ->with(['user:id,name,email', 'schedule:schedule_id,route_id,bus_id,departure_date,departure_time', 'schedule.route:route_id,route_name', 'schedule.bus:bus_id,bus_number'])
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('passenger_name', 'like', "%{$search}%")
+                        ->orWhere('contact_information', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->withQueryString();
+
+        $filters = [
+            'search' => $search,
+            'sort' => $sort,
+            'direction' => $direction
+        ];
+
+        return Inertia::render('admin/reservation', compact('reservations', 'trashedReservations', 'filters'));
     }
 
     public function create(): Response
@@ -62,26 +75,24 @@ class ReservationController extends Controller
                 ])
                 ->map(function ($schedule) {
                     $departure = \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time);
-                    $arrival = $departure->copy()->addHours($schedule->route->duration ?? 0);
+                    $arrival   = $departure->copy()->addHours($schedule->route->duration ?? 0);
 
                     return [
-                        'schedule_id' => $schedule->schedule_id,
+                        'schedule_id'    => $schedule->schedule_id,
                         'departure_date' => $schedule->departure_date,
                         'departure_time' => substr($schedule->departure_time, 0, 5),
-                        'arrival_time' => $arrival->format('H:i'),
-                        'duration' => $schedule->route->duration ?? 0,
-                        'fare' => $schedule->fare,
-                        'available_seats' => $schedule->available_seats,
+                        'arrival_time'   => $arrival->format('H:i'),
+                        'duration'       => $schedule->route->duration ?? 0,
+                        'fare'           => $schedule->fare,
+                        'available_seats'=> $schedule->available_seats,
                         'bus' => $schedule->bus
                             ? [
-                                'bus_number' => $schedule->bus->bus_number,
-                                'seating_capacity' => $schedule->bus->seating_capacity,
+                                'bus_number'      => $schedule->bus->bus_number,
+                                'seating_capacity'=> $schedule->bus->seating_capacity,
                             ]
                             : null,
                         'route' => $schedule->route
-                            ? [
-                                'route_name' => $schedule->route->route_name,
-                            ]
+                            ? ['route_name' => $schedule->route->route_name]
                             : null,
                     ];
                 })
@@ -93,14 +104,13 @@ class ReservationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'schedule_id' => ['required', 'integer', 'exists:schedules,schedule_id'],
-            'passenger_name' => ['required', 'string', 'max:255'],
-            'contact_information' => ['required', 'string', 'max:255'],
-            'seat_number' => ['required', 'integer', 'min:1'],
-            'status' => ['sometimes', 'string', 'in:pending,confirmed,cancelled'],
+            'schedule_id'       => ['required', 'integer', 'exists:schedules,schedule_id'],
+            'passenger_name'    => ['required', 'string', 'max:255'],
+            'contact_information'=> ['required', 'string', 'max:255'],
+            'seat_number'       => ['required', 'integer', 'min:1'],
+            'status'            => ['sometimes', 'string', 'in:pending,confirmed,cancelled'],
         ]);
 
-        // Admin-created reservations default to pending, only admins can set confirmed
         if (!in_array($validated['status'] ?? 'pending', ['pending', 'confirmed', 'cancelled'])) {
             $validated['status'] = 'pending';
         }
@@ -139,7 +149,7 @@ class ReservationController extends Controller
             $reservation = Reservation::create([
                 ...$validated,
                 'reservation_date' => today(),
-                'status' => $validated['status'] ?? 'pending',
+                'status'           => $validated['status'] ?? 'pending',
             ]);
             $schedule->decrement('available_seats');
 
@@ -158,9 +168,9 @@ class ReservationController extends Controller
     public function update(Request $request, Reservation $reservation): RedirectResponse
     {
         $validated = $request->validate([
-            'passenger_name' => ['required', 'string', 'max:255'],
-            'contact_information' => ['required', 'string', 'max:255'],
-            'seat_number' => ['required', 'integer', 'min:1'],
+            'passenger_name'    => ['required', 'string', 'max:255'],
+            'contact_information'=> ['required', 'string', 'max:255'],
+            'seat_number'       => ['required', 'integer', 'min:1'],
         ]);
 
         DB::transaction(function () use ($validated, $reservation) {
@@ -313,7 +323,7 @@ class ReservationController extends Controller
 
         return response()->json([
             'seating_capacity' => $schedule->bus->seating_capacity,
-            'occupied_seats' => $occupiedSeats,
+            'occupied_seats'   => $occupiedSeats,
         ]);
     }
 }

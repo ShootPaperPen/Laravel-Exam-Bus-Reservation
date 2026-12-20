@@ -1,20 +1,22 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
-import { Plus, TicketCheck, Trash2, RotateCcw, Ban } from 'lucide-react';
+import { Plus, Trash2, RotateCcw, Ban } from 'lucide-react';
 import InputError from '@/components/input-error';
 import {
     AdminPage,
     AdminPanel,
     StatusPill,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dateToString } from '@/lib/utils';
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface ReservationObject {
     reservation_id: number;
@@ -43,12 +45,34 @@ interface TrashedReservationObject {
     deleted_at: string;
 }
 
-interface Props {
-    reservations: ReservationObject[];
-    trashedReservations?: TrashedReservationObject[];
+interface PaginatedResult<Reservation> {
+    data: Reservation[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: { url: string | null; label: string; active: boolean }[];
 }
 
+interface Props {
+    reservations?: PaginatedResult<ReservationObject>;
+    trashedReservations?: TrashedReservationObject[];
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
+}
+
+const emptyPaginated: PaginatedResult<ReservationObject> = {
+    data: [], total: 0, current_page: 1, last_page: 1, from: null, to: null, links: [],
+};
+
 const inputClass = 'h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none focus-visible:ring-primary/20';
+
+const SORT_OPTIONS = [
+    { value: 'created_at', label: 'Created' },
+    { value: 'passenger_name', label: 'Passenger' },
+    { value: 'reservation_date', label: 'Date' },
+    { value: 'status', label: 'Status' },
+];
 
 function formatDeletedAt(value: string) {
     return new Date(value).toLocaleString('en', {
@@ -60,15 +84,35 @@ function formatDeletedAt(value: string) {
     });
 }
 
-export default function Reservation({ reservations, trashedReservations = [] }: Props) {
+export default function Reservation({ reservations = emptyPaginated, trashedReservations = [], filters = { search: '', sort: 'created_at', direction: 'asc' } }: Props) {
     const { auth } = usePage().props;
     const isAdmin = auth?.user?.role === 'admin';
 
     const [activeTab, setActiveTab] = useState<'active' | 'trashed'>('active');
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
     const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; reservationId: number | null }>({ open: false, reservationId: null });
     const [restoreDialog, setRestoreDialog] = useState<{ open: boolean; reservationId: number | null }>({ open: false, reservationId: null });
     const [cancelDialog, setCancelDialog] = useState<{ open: boolean; reservationId: number | null }>({ open: false, reservationId: null });
     const [processingAction, setProcessingAction] = useState<{ type: 'delete' | 'restore' | 'cancel'; id: number } | null>(null);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/manage-reservations', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/manage-reservations', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
 
     const handleDelete = () => {
         if (!deleteDialog.reservationId) return;
@@ -128,25 +172,32 @@ export default function Reservation({ reservations, trashedReservations = [] }: 
                         <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 sm:px-6">
                             <button
                                 onClick={() => setActiveTab('active')}
-                                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                    activeTab === 'active'
-                                        ? 'bg-primary text-white'
-                                        : 'text-slate-600 hover:bg-slate-100'
+                                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                    activeTab === 'active' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                 }`}
                             >
-                                Active ({reservations.length})
+                                Active ({reservations.total})
                             </button>
                             <button
                                 onClick={() => setActiveTab('trashed')}
-                                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                                    activeTab === 'trashed'
-                                        ? 'bg-primary text-white'
-                                        : 'text-slate-600 hover:bg-slate-100'
+                                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                                    activeTab === 'trashed' ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'
                                 }`}
                             >
                                 Trashed ({trashedReservations.length})
                             </button>
                         </div>
+                    )}
+
+                    {activeTab === 'active' && (
+                        <TableControls
+                            search={search}
+                            onSearch={setSearch}
+                            sortOptions={SORT_OPTIONS}
+                            sort={sort}
+                            direction={direction}
+                            onSort={handleSort}
+                        />
                     )}
 
                     <TableShell>
@@ -173,8 +224,8 @@ export default function Reservation({ reservations, trashedReservations = [] }: 
                         </TableHead>
                         <tbody className="divide-y divide-slate-100">
                             {activeTab === 'active' ? (
-                                reservations.length ? (
-                                    reservations.map((reservation) => (
+                                reservations.data.length ? (
+                                    reservations.data.map((reservation) => (
                                         <tr key={reservation.reservation_id} className="text-slate-600">
                                             <TableCell>
                                                 <span className="font-semibold text-slate-900">
@@ -246,7 +297,7 @@ export default function Reservation({ reservations, trashedReservations = [] }: 
                                 ) : (
                                     <tr>
                                         <td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-500">
-                                            No reservations yet. New bookings will appear here.
+                                            No reservations found.
                                         </td>
                                     </tr>
                                 )
@@ -285,6 +336,17 @@ export default function Reservation({ reservations, trashedReservations = [] }: 
                             )}
                         </tbody>
                     </TableShell>
+
+                    {activeTab === 'active' && (
+                        <Pagination
+                            links={reservations.links}
+                            currentPage={reservations.current_page}
+                            lastPage={reservations.last_page}
+                            total={reservations.total}
+                            from={reservations.from}
+                            to={reservations.to}
+                        />
+                    )}
                 </AdminPanel>
             </AdminPage>
 

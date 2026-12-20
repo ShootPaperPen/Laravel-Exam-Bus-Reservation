@@ -13,15 +13,34 @@ class RouteController extends Controller
 {
     public function index(Request $request): Response
     {
-        $trashed = [];
+        $search = $request->string('search')->trim()->value();
+        $sort = in_array($request->input('sort'), ['route_name', 'departure_location', 'destination', 'distance', 'duration']) ? $request->input('sort') : 'route_name';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
+
+        $trashedRoutes = [];
         if ($request->user()->role?->value === 'admin') {
-            $trashed = Route::onlyTrashed()->orderBy('route_name')->get(['route_id', 'route_name', 'deleted_at'])->toArray();
+            $trashedRoutes = Route::onlyTrashed()->orderBy('route_name')->get(['route_id', 'route_name', 'deleted_at'])->toArray();
         }
 
-        return Inertia::render('admin/route', [
-            'routes' => Route::query()->orderBy('route_name')->get(),
-            'trashedRoutes' => $trashed,
-        ]);
+        $routes = Route::query()
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('route_name', 'like', "%{$search}%")
+                        ->orWhere('departure_location', 'like', "%{$search}%")
+                        ->orWhere('destination', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->withQueryString();
+
+        $filters = [
+            'search' => $search, 
+            'sort' => $sort, 
+            'direction' => $direction
+        ];
+
+        return Inertia::render('admin/route', compact('routes', 'trashedRoutes', 'filters'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -64,11 +83,11 @@ class RouteController extends Controller
     private function validatedRoute(Request $request): array
     {
         return $request->validate([
-            'route_name' => ['required', 'string', 'max:255'],
-            'departure_location' => ['required', 'string', 'max:255'],
-            'destination' => ['required', 'string', 'max:255'],
-            'distance' => ['required', 'integer', 'min:1'],
-            'duration' => ['required', 'integer', 'min:1'],
+            'route_name'        => ['required', 'string', 'max:255'],
+            'departure_location'=> ['required', 'string', 'max:255'],
+            'destination'       => ['required', 'string', 'max:255'],
+            'distance'          => ['required', 'integer', 'min:1'],
+            'duration'          => ['required', 'integer', 'min:1'],
         ]);
     }
 }

@@ -1,12 +1,15 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { ScrollText } from 'lucide-react';
 import {
     AdminPage,
     AdminPanel,
     TableCell,
+    TableControls,
     TableHead,
     TableShell,
+    Pagination,
 } from '@/components/admin-ui';
+import { useState, useEffect, useRef } from 'react';
 
 interface LogEntry {
     id: number;
@@ -23,11 +26,41 @@ interface Props {
         data: LogEntry[];
         current_page: number;
         last_page: number;
+        total: number;
+        from: number | null;
+        to: number | null;
         links: { url: string | null; label: string; active: boolean }[];
     };
+    filters?: { search: string; sort: string; direction: 'asc' | 'desc' };
 }
 
-export default function LogsPage({ logs }: Props) {
+const SORT_OPTIONS = [
+    { value: 'created_at', label: 'When' },
+    { value: 'action', label: 'Action' },
+    { value: 'entity', label: 'Entity' },
+];
+
+export default function LogsPage({ logs, filters = { search: '', sort: 'created_at', direction: 'desc' } }: Props) {
+    const [search, setSearch] = useState(filters.search);
+    const [sort, setSort] = useState(filters.sort);
+    const [direction, setDirection] = useState<'asc' | 'desc'>(filters.direction);
+
+    const mounted = useRef(false);
+
+    useEffect(() => {
+        if (!mounted.current) { mounted.current = true; return; }
+        const timer = setTimeout(() => {
+            router.get('/admin/logs', { search, sort, direction }, { preserveScroll: true, preserveState: true, replace: true });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    function handleSort(newSort: string, newDirection: 'asc' | 'desc') {
+        setSort(newSort);
+        setDirection(newDirection);
+        router.get('/admin/logs', { search, sort: newSort, direction: newDirection }, { preserveScroll: true, preserveState: true, replace: true });
+    }
+
     return (
         <>
             <Head title="Audit logs" />
@@ -46,29 +79,32 @@ export default function LogsPage({ logs }: Props) {
                     description="Sensitive values such as passwords are never recorded."
                     bodyClassName="px-0 pb-0"
                 >
+                    <TableControls
+                        search={search}
+                        onSearch={setSearch}
+                        sortOptions={SORT_OPTIONS}
+                        sort={sort}
+                        direction={direction}
+                        onSort={handleSort}
+                    />
+
                     <TableShell>
                         <TableHead>
                             <th className="px-5 py-3.5 sm:px-6">When</th>
                             <th className="px-5 py-3.5 sm:px-6">User</th>
                             <th className="px-5 py-3.5 sm:px-6">Activity</th>
-                            <th className="px-5 py-3.5 sm:px-6">
-                                Changed fields
-                            </th>
+                            <th className="px-5 py-3.5 sm:px-6">Changed fields</th>
                         </TableHead>
                         <tbody className="divide-y divide-slate-100">
                             {logs.data.map((log) => (
                                 <tr key={log.id} className="text-slate-600">
                                     <TableCell>
-                                        {new Date(
-                                            log.created_at,
-                                        ).toLocaleString()}
+                                        {new Date(log.created_at).toLocaleString()}
                                     </TableCell>
                                     <TableCell>{log.actor}</TableCell>
                                     <TableCell>
                                         {log.action} {log.entity}
-                                        {log.entity_id
-                                            ? ` #${log.entity_id}`
-                                            : ''}
+                                        {log.entity_id ? ` #${log.entity_id}` : ''}
                                     </TableCell>
                                     <TableCell>
                                         {log.changed_fields.length
@@ -89,26 +125,15 @@ export default function LogsPage({ logs }: Props) {
                             )}
                         </tbody>
                     </TableShell>
-                    <p className="mt-4 text-xs text-slate-500">
-                        Page {logs.current_page} of {logs.last_page}
-                    </p>
-                    <nav
-                        className="mt-3 flex flex-wrap gap-1"
-                        aria-label="Log pages"
-                    >
-                        {logs.links.map((link, index) => (
-                            <Link
-                                key={`${index}-${link.label}`}
-                                href={link.url ?? '#'}
-                                preserveScroll
-                                className={`rounded border px-2 py-1 text-xs ${link.active ? 'bg-primary text-white' : 'text-slate-600'} ${link.url ? '' : 'pointer-events-none opacity-50'}`}
-                            >
-                                {link.label
-                                    .replace('&laquo;', '')
-                                    .replace('&raquo;', '')}
-                            </Link>
-                        ))}
-                    </nav>
+
+                    <Pagination
+                        links={logs.links}
+                        currentPage={logs.current_page}
+                        lastPage={logs.last_page}
+                        total={logs.total}
+                        from={logs.from}
+                        to={logs.to}
+                    />
                 </AdminPanel>
             </AdminPage>
         </>

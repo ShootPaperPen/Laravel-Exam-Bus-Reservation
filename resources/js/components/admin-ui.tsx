@@ -1,7 +1,10 @@
-import { usePage } from '@inertiajs/react';
+import { usePage, router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
+import { Search, ArrowUp, ArrowDown } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { SelectNative } from '@/components/ui/select';
 
 type AdminPageProps = {
     title: string;
@@ -51,7 +54,7 @@ export function AdminPage({
 }
 
 type AdminPanelProps = {
-    title: string;
+    title?: string;
     description?: string;
     action?: ReactNode;
     children: ReactNode;
@@ -166,5 +169,103 @@ export function Breadcrumb({ href, current, children }: BreadcrumbItemProps) {
         >
             {children}
         </Link>
+    );
+}
+
+type TableControlsProps = {
+    search: string;
+    onSearch: (v: string) => void;
+    sortOptions: { value: string; label: string }[];
+    sort: string;
+    direction: 'asc' | 'desc';
+    onSort: (sort: string, direction: 'asc' | 'desc') => void;
+};
+
+export function TableControls({ search, onSearch, sortOptions, sort, direction, onSort }: TableControlsProps) {
+    return (
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 sm:px-6">
+            <div className="relative min-w-48 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                    value={search}
+                    onChange={(e) => onSearch(e.target.value)}
+                    placeholder="Search…"
+                    className="h-9 rounded-lg border-slate-200 bg-white pl-8 text-sm shadow-none focus-visible:ring-primary/20"
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <SelectNative
+                    value={sort}
+                    onChange={(e) => onSort(e.target.value, direction)}
+                    className="h-9 w-auto min-w-32 text-sm"
+                >
+                    {sortOptions.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                </SelectNative>
+                <button
+                    type="button"
+                    onClick={() => onSort(sort, direction === 'asc' ? 'desc' : 'asc')}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                    aria-label="Toggle sort direction"
+                >
+                    {direction === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
+                    {direction === 'asc' ? 'Asc' : 'Desc'}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+type PaginationProps = {
+    links: { url: string | null; label: string; active: boolean }[];
+    currentPage: number;
+    lastPage: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+};
+
+export function Pagination({ links, currentPage, lastPage, total, from, to }: PaginationProps) {
+    if (lastPage <= 1 && !total) return null;
+
+    function goToPage(url: string | null) {
+        if (!url) return;
+        const page = new URL(url).searchParams.get('page');
+        if (!page) return;
+        const current = new URL(window.location.href).searchParams;
+        const params: Record<string, string> = {};
+        current.forEach((v, k) => { params[k] = v; });
+        params['page'] = page;
+        router.get(window.location.pathname, params, { preserveScroll: true, preserveState: true, replace: true });
+    }
+
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:px-6">
+            <p className="text-xs text-slate-500">
+                {from && to ? `Showing ${from}–${to} of ${total}` : `${total} total`}
+            </p>
+            {lastPage > 1 && (
+                <nav className="flex flex-wrap gap-1" aria-label="Pagination">
+                    {links.map((link, index) => (
+                        <button
+                            key={`${index}-${link.label}`}
+                            type="button"
+                            disabled={!link.url}
+                            onClick={() => goToPage(link.url)}
+                            className={cn(
+                                'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-medium transition',
+                                link.active
+                                    ? 'border-primary bg-primary text-white'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                                !link.url && 'cursor-default opacity-40',
+                            )}
+                        >
+                            {link.label.replace('&laquo;', '‹').replace('&raquo;', '›')}
+                        </button>
+                    ))}
+                </nav>
+            )}
+        </div>
     );
 }
