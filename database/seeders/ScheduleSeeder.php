@@ -14,11 +14,16 @@ class ScheduleSeeder extends Seeder
         $departureDate = today()->addDay()->toDateString();
 
         $schedules = [
-            ['bus_number' => 1001, 'route_name' => 'Manila to Baguio', 'departure_time' => '07:00', 'fare' => 520],
-            ['bus_number' => 1002, 'route_name' => 'Manila to La Union', 'departure_time' => '09:00', 'fare' => 390],
-            ['bus_number' => 1003, 'route_name' => 'Baguio to Manila', 'departure_time' => '14:30', 'fare' => 520],
-            ['bus_number' => 1004, 'route_name' => 'Cebu to Dumaguete', 'departure_time' => '08:15', 'fare' => 650],
-            ['bus_number' => 1005, 'route_name' => 'La Union to Manila', 'departure_time' => '16:00', 'fare' => 450],
+            ['bus_number' => 1001, 'route_name' => 'Cubao to Baguio', 'departure_time' => '06:00', 'fare' => 620],
+            ['bus_number' => 1002, 'route_name' => 'Pasay to La Union', 'departure_time' => '08:30', 'fare' => 540],
+            ['bus_number' => 1003, 'route_name' => 'Baguio to Cubao', 'departure_time' => '13:30', 'fare' => 620],
+            ['bus_number' => 1004, 'route_name' => 'Cebu to Dumaguete', 'departure_time' => '07:15', 'fare' => 480],
+            ['bus_number' => 1005, 'route_name' => 'La Union to Pasay', 'departure_time' => '15:30', 'fare' => 540],
+            ['bus_number' => 1006, 'route_name' => 'PITX to Batangas Pier', 'departure_time' => '05:30', 'fare' => 235],
+            ['bus_number' => 1007, 'route_name' => 'Cubao to Legazpi', 'departure_time' => '19:00', 'fare' => 1150],
+            ['bus_number' => 1008, 'route_name' => 'PITX to Tagaytay', 'departure_time' => '09:00', 'fare' => 135],
+            ['bus_number' => 1009, 'route_name' => 'Davao to General Santos', 'departure_time' => '07:00', 'fare' => 350],
+            ['bus_number' => 1010, 'route_name' => 'Iloilo to Bacolod', 'departure_time' => '10:00', 'fare' => 320],
         ];
 
         foreach ($schedules as $scheduleData) {
